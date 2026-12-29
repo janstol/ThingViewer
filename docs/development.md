@@ -28,6 +28,23 @@ dart run build_runner build
 flutter run
 ```
 
+### iPhone and iPad
+
+Debug and Profile share the bundle ID `dev.stol.thingviewer.dev`, the name ThingViewer Dev and an icon with a yellow DEV stripe. Installing one replaces the other and keeps the same development data. Release builds, including TestFlight, use `dev.stol.thingviewer` and the original ThingViewer icon. Their saved channels and settings are separate.
+
+Open `ios/Runner.xcworkspace` in Xcode and check the signing team for Runner. Pair the device with the Mac, enable Developer Mode and unlock it. With one available physical iOS device, run either command from the project root.
+
+```bash
+mise run install:device  # Install Profile for standalone use from the home screen
+mise run run:ios         # Launch Debug with Flutter attached for hot reload
+```
+
+With multiple devices, find the physical device ID using `mise exec -- flutter devices` and prefix either command with `IOS_DEVICE`, for example `IOS_DEVICE="your-device-id" mise run install:device`. Use `mise exec -- flutter run -d <simulator-id>` for a simulator.
+
+`run:ios` uses Xcode to attach the debugger because Flutter 3.50's direct LLDB connection can stall on iOS 27. Allow Xcode automation if macOS prompts you. To try the direct connection, run `FLUTTER_LLDB_DEBUGGING=true mise run run:ios`.
+
+After changing the production icon, run `mise run icons:ios-dev` on macOS with ImageMagick and librsvg installed. The generator overlays `res/images/dev-ribbon.svg` on the 1024 px iOS icon and creates the matching sizes in `AppIconDev.appiconset`. Only icon regeneration needs those tools.
+
 ## Tests & analysis
 
 ```bash
