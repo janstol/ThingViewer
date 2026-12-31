@@ -623,6 +623,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get errorNetwork => 'Network error. Please check your connection.';
 
   @override
+  String get errorLocalNetwork =>
+      'Cannot reach the server. Check Wi-Fi and enable ThingViewer in Settings > Privacy & Security > Local Network, then try again.';
+
+  @override
+  String get errorCustomNetwork =>
+      'Cannot reach the server. If it is on your local network, check Wi-Fi and enable ThingViewer in Settings > Privacy & Security > Local Network, then try again.';
+
+  @override
+  String get errorTls =>
+      'Secure connection failed. Check the server certificate and hostname.';
+
+  @override
+  String get retry => 'Retry';
+
+  @override
   String get errorApiCredentials =>
       'ThingSpeak didn\'t accept that channel ID and API key together. Each channel has its own key, so double check both.';
 
@@ -809,10 +824,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pinnedEditEmpty =>
       'No saved channels. Add a channel first to pin its fields.';
-
-  @override
-  String get pinnedEditChannelLoadFailed =>
-      'Couldn\'t load fields for this channel.';
 
   @override
   String get settingsPinnedFields => 'Pinned fields';

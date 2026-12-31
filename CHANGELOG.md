@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- On iOS, connection errors for self-hosted servers now explain how to check Local Network access.
+- Charts and the pinned fields editor now have a Retry button. Retrying a preset such as Last hour includes the latest readings. Custom ranges stay fixed.
+
+### Changed
+
+- Tapping a pin that failed to refresh opens its channel so you can see the error and retry.
+- Secure connection failures now suggest checking the certificate and hostname. Requests with an API key or credentials in the server URL hide server error details that could expose those credentials.
+
 ## [0.15.1] - 2026-11-21
 
 ### Fixed

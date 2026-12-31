@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/thingspeak_api.dart';
+import '../api_error_message.dart';
 import '../../entry_age.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/channel.dart';
@@ -337,19 +338,25 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen> {
                   now: _now,
                   message: l10n.channelDetailNoFields,
                 ),
-              ChannelDetailError(:final errorCode, :final serverMessage) =>
+              ChannelDetailError(
+                :final channel,
+                :final errorCode,
+                :final serverMessage,
+              ) =>
                 _ScrollableCenter(
                   key: const ValueKey('error'),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Text(switch (errorCode) {
-                      ApiErrorCode.network => l10n.errorNetwork,
-                      ApiErrorCode.credentials =>
-                        l10n.errorApiCredentialsDetail,
-                      ApiErrorCode.invalidResponse => l10n.errorInvalidResponse,
-                      ApiErrorCode.general =>
-                        serverMessage ?? l10n.errorGeneral,
-                    }, textAlign: TextAlign.center),
+                    child: Text(
+                      apiErrorMessage(
+                        context,
+                        channel,
+                        errorCode,
+                        serverMessage: serverMessage,
+                        detail: true,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
               ChannelDetailLoaded(
@@ -360,31 +367,47 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen> {
                 :final refreshing,
                 :final refreshError,
               ) =>
-                Column(
+                LayoutBuilder(
                   key: const ValueKey('loaded'),
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (cachedAt != null || refreshError != null)
-                      _StaleBanner(
-                        cachedAt: cachedAt!,
-                        refreshing: refreshing,
-                        refreshError: refreshError,
-                        now: _now,
+                  builder: (context, constraints) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (cachedAt != null || refreshError != null)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: constraints.maxHeight / 2,
+                          ),
+                          child: SingleChildScrollView(
+                            child: _StaleBanner(
+                              cachedAt: cachedAt!,
+                              refreshing: refreshing,
+                              error: refreshError == null
+                                  ? null
+                                  : apiErrorMessage(
+                                      context,
+                                      channel,
+                                      refreshError,
+                                      detail: true,
+                                    ),
+                              now: _now,
+                            ),
+                          ),
+                        ),
+                      Expanded(
+                        child: _FieldList(
+                          channel: channel,
+                          fields: fields,
+                          statuses: statuses,
+                          api: widget.api,
+                          settings: widget.settings,
+                          fieldSettingsStorage: widget.fieldSettingsStorage,
+                          pinnedFieldsStorage: widget.pinnedFieldsStorage,
+                          onPinnedChanged: _handlePinnedChanged,
+                          now: _now,
+                        ),
                       ),
-                    Expanded(
-                      child: _FieldList(
-                        channel: channel,
-                        fields: fields,
-                        statuses: statuses,
-                        api: widget.api,
-                        settings: widget.settings,
-                        fieldSettingsStorage: widget.fieldSettingsStorage,
-                        pinnedFieldsStorage: widget.pinnedFieldsStorage,
-                        onPinnedChanged: _handlePinnedChanged,
-                        now: _now,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
             },
           ),
@@ -400,13 +423,13 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen> {
 class _StaleBanner extends StatelessWidget {
   final DateTime cachedAt;
   final bool refreshing;
-  final ApiErrorCode? refreshError;
+  final String? error;
   final DateTime now;
 
   const _StaleBanner({
     required this.cachedAt,
     required this.refreshing,
-    this.refreshError,
+    this.error,
     required this.now,
   });
 
@@ -415,7 +438,7 @@ class _StaleBanner extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
     final age = formatEntryAge(l10n, now.difference(cachedAt));
-    final failed = refreshError != null;
+    final failed = error != null;
     final background = failed
         ? colorScheme.errorContainer
         : colorScheme.secondaryContainer;
@@ -442,7 +465,7 @@ class _StaleBanner extends StatelessWidget {
               Expanded(
                 child: Text(
                   failed
-                      ? l10n.channelDetailRefreshFailedCached(age)
+                      ? '${l10n.channelDetailRefreshFailedCached(age)}\n$error'
                       : l10n.channelDetailCachedData(age),
                   style: TextStyle(color: foreground),
                 ),

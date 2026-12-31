@@ -489,6 +489,7 @@ void main() {
         expect(loaded.fields.single.lastValue, 23.5);
         expect(loaded.refreshing, isFalse);
         expect(loaded.refreshError, ApiErrorCode.network);
+        expect(loaded.channel.authError, isFalse);
         expect(loaded.cachedAt, isNotNull);
         notifier.dispose();
       },

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mockito/annotations.dart';
@@ -37,6 +38,197 @@ void main() {
 
   Uri feedsUriFrom(List<dynamic> captured) =>
       captured.cast<Uri>().firstWhere((uri) => uri.path.endsWith('feeds.json'));
+
+  test(
+    'real HTTP client reads metadata, feeds and charts through a prefix',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final client = http.Client();
+      addTearDown(client.close);
+      final requests = <Uri>[];
+      server.listen((request) async {
+        requests.add(request.uri);
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({
+            'channel': {'name': 'Test', 'field1': 'Temp'},
+            'feeds': [
+              {'created_at': '2026-01-01T00:00:00Z', 'field1': '12.5'},
+            ],
+          }),
+        );
+        await request.response.close();
+      });
+      final local = publicChannel.copyWith(
+        serverUrl: 'http://127.0.0.1:${server.port}/api/?unused=1#fragment',
+      );
+      final real = ThingSpeakApi(client);
+      expect((await real.readChannel(local)).name, 'Test');
+      const params = ApiParameters(apiKey: 'synthetic+/');
+      expect(
+        (await real.readFeed(local, params)).fields.single.values.single.value,
+        12.5,
+      );
+      expect(
+        (await real.readField(local, 1, params)).values.single.value,
+        12.5,
+      );
+      expect(requests, hasLength(4));
+      for (final uri in requests) {
+        expect(uri.path, startsWith('/api/channels/123456'));
+        expect(uri.queryParameters, isNot(contains('unused')));
+      }
+      expect(requests.last.queryParameters['api_key'], params.apiKey);
+    },
+  );
+
+  test('proxy URLs send Basic auth and suppress echoed credentials', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final client = http.Client();
+    addTearDown(client.close);
+    final real = ThingSpeakApi(client);
+    final channel = publicChannel.copyWith(
+      serverUrl: 'http://user:pass@127.0.0.1:${server.port}/api',
+    );
+    final expected = 'Basic ${base64Encode(utf8.encode('user:pass'))}';
+    var reject = false;
+    server.listen((request) async {
+      final auth = request.headers.value(HttpHeaders.authorizationHeader);
+      final response = request.response;
+      response.headers.contentType = ContentType.json;
+      if (auth != expected) {
+        response.statusCode = 401;
+      } else if (reject) {
+        response.statusCode = 503;
+        response.write(
+          jsonEncode({'error': 'Proxy refused $auth at ${channel.serverUrl}'}),
+        );
+      } else {
+        response.write('{"channel":{"name":"Behind proxy"}}');
+      }
+      await response.close();
+    });
+    expect((await real.readChannel(channel)).name, 'Behind proxy');
+    reject = true;
+    await expectLater(
+      real.readChannel(channel),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.serverMessage,
+          'detail',
+          'Error 503',
+        ),
+      ),
+    );
+  });
+
+  for (final status in [200, 503]) {
+    test('keyless HTTP $status preserves public maintenance details', () async {
+      const detail = 'Database is down for maintenance';
+      when(mockClient.get(any)).thenAnswer(
+        (_) async => http.Response(jsonEncode({'error': detail}), status),
+      );
+      await expectLater(
+        api.readChannel(publicChannel),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.code, 'code', ApiErrorCode.general)
+              .having((e) => e.serverMessage, 'detail', detail)
+              .having((e) => e.toString(), 'log', isNot(contains(detail))),
+        ),
+      );
+    });
+  }
+
+  test('IPv6 server keeps custom port and path', () async {
+    when(
+      mockClient.get(any),
+    ).thenAnswer((_) async => ok(fixture('channel_feed.json')));
+    await api.readChannel(
+      publicChannel.copyWith(
+        serverUrl: 'https://[fd00::1]:8443/site///?old=x#ignore',
+      ),
+    );
+    final uri = feedsUriFrom(verify(mockClient.get(captureAny)).captured);
+    expect(uri.host, 'fd00::1');
+    expect(uri.port, 8443);
+    expect(uri.path, '/site/channels/123456/feeds.json');
+    expect(uri.hasFragment, isFalse);
+    expect(uri.queryParameters.containsKey('old'), isFalse);
+  });
+
+  test(
+    'malformed imported hosts fail safely and optional values stay optional',
+    () async {
+      for (final url in ['https://[bad', 'ftp://host', 'http://host:99999']) {
+        final channel = publicChannel.copyWith(serverUrl: url);
+        await expectLater(
+          api.readChannel(channel),
+          throwsA(isA<ApiException>()),
+        );
+        expect(await api.readLastFieldEntry(channel, 1), isNull);
+      }
+      verifyNever(mockClient.get(any));
+    },
+  );
+
+  test('transport and server failures never disclose keyed requests', () async {
+    const key = 'sentinel+/=';
+    final encoded = Uri.encodeQueryComponent(key);
+    final url = 'https://sensor.local/private?api_key=$encoded';
+    final logs = <String?>[];
+    final original = debugPrint;
+    addTearDown(() => debugPrint = original);
+    debugPrint = (message, {wrapWidth}) => logs.add(message);
+    final channel = publicChannel.copyWith(apiKey: key, isPublic: false);
+    Future<void> check(ApiErrorCode expected) async {
+      try {
+        await api.readChannel(channel);
+        fail('expected a failure');
+      } on ApiException catch (error) {
+        expect(error.code, expected);
+        for (final text in [
+          error.toString(),
+          error.serverMessage ?? '',
+          logs.join(),
+        ]) {
+          expect(text, isNot(contains('sentinel')));
+          expect(text, isNot(contains('https://')));
+        }
+      }
+    }
+
+    for (final failure in [
+      SocketException(url, osError: const OSError('', 65)),
+      SocketException(url, osError: const OSError('', 61)),
+      http.ClientException(key, Uri.parse(url)),
+      TimeoutException(url),
+      HandshakeException(url),
+    ]) {
+      when(mockClient.get(any)).thenThrow(failure);
+      await check(
+        failure is TlsException ? ApiErrorCode.tls : ApiErrorCode.network,
+      );
+      expect(await api.readLastFieldEntry(channel, 1), isNull);
+    }
+    for (final status in [200, 401, 503]) {
+      for (final auth in [true, false]) {
+        final body = jsonEncode({
+          'error': auth
+              ? {'error_code': 'error_auth_required', 'details': '$url $key'}
+              : '$key $encoded',
+        });
+        when(
+          mockClient.get(any),
+        ).thenAnswer((_) async => http.Response(body, status));
+        await check(auth ? ApiErrorCode.credentials : ApiErrorCode.general);
+      }
+    }
+    when(mockClient.get(any)).thenAnswer((_) async => ok(url));
+    await check(ApiErrorCode.invalidResponse);
+  });
 
   group('readChannel', () {
     test('parses channel name and field count', () async {

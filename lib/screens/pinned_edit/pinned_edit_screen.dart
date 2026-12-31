@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../api/thingspeak_api.dart';
+import '../api_error_message.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/channel.dart';
 import '../../models/field.dart';
@@ -37,7 +38,10 @@ class _PinnedEditScreenState extends State<PinnedEditScreen> {
     if (_fieldsByChannel.containsKey(channel) || _loading.contains(channel)) {
       return;
     }
-    setState(() => _loading.add(channel));
+    setState(() {
+      _errorsByChannel.remove(channel);
+      _loading.add(channel);
+    });
     try {
       final feedData = await widget.api.readFeed(
         channel,
@@ -96,11 +100,15 @@ class _PinnedEditScreenState extends State<PinnedEditScreen> {
   }
 
   List<Widget> _buildChildren(Channel channel, AppLocalizations l10n) {
-    if (_errorsByChannel.containsKey(channel)) {
+    if (_errorsByChannel[channel] case final code?) {
       return [
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Text(l10n.pinnedEditChannelLoadFailed),
+          child: Text(apiErrorMessage(context, channel, code)),
+        ),
+        TextButton(
+          onPressed: () => _loadFields(channel),
+          child: Text(l10n.retry),
         ),
       ];
     }

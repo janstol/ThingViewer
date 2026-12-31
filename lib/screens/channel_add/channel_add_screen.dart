@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../api/thingspeak_api.dart';
+import '../api_error_message.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/channel.dart';
 import '../../models/channel_settings.dart';
@@ -160,8 +161,7 @@ class _ChannelAddScreenState extends State<ChannelAddScreen> {
 
   String? _validateServerUrl(String? value, AppLocalizations l10n) {
     if (value == null || value.isEmpty) return l10n.errorServerUrl;
-    final uri = Uri.tryParse(value);
-    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+    if (ThingSpeakApi.parseServerUrl(value.trim()) == null) {
       return l10n.errorServerUrlValid;
     }
     return null;
@@ -211,15 +211,14 @@ class _ChannelAddScreenState extends State<ChannelAddScreen> {
       Navigator.pop(context, enriched);
     } on ApiException catch (e) {
       if (!mounted) return;
-      final l10n = AppLocalizations.of(context)!;
       setState(() {
         _isSaving = false;
-        _errorMessage = switch (e.code) {
-          ApiErrorCode.network => l10n.errorNetwork,
-          ApiErrorCode.credentials => l10n.errorApiCredentials,
-          ApiErrorCode.invalidResponse => l10n.errorInvalidResponse,
-          ApiErrorCode.general => e.serverMessage ?? l10n.errorGeneral,
-        };
+        _errorMessage = apiErrorMessage(
+          context,
+          channel,
+          e.code,
+          serverMessage: e.serverMessage,
+        );
       });
     } catch (_) {
       if (!mounted) return;

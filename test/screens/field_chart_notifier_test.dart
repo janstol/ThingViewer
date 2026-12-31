@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/annotations.dart';
@@ -61,6 +62,48 @@ void main() {
     await pumpEventQueue();
     clearInteractions(mockApi);
     return n;
+  }
+
+  for (final custom in [false, true]) {
+    test(
+      'retry ${custom ? 'keeps the custom range' : 'updates the preset window'}',
+      () async {
+        final notifier = await settleNotifier(const Field(id: 1));
+        addTearDown(notifier.dispose);
+        const preset = RangePreset.lastHour;
+        final original = preset.rangeEndingAt(now);
+        final later = now.add(const Duration(minutes: 30));
+        when(
+          anyReadFieldRange(),
+        ).thenThrow(const ApiException(ApiErrorCode.network));
+        await withClock(
+          Clock.fixed(now),
+          () => custom
+              ? notifier.applyFilter(original)
+              : notifier.applyPreset(preset),
+        );
+        expect(notifier.state, isA<FieldChartError>());
+        clearInteractions(mockApi);
+        final expected = custom ? original : preset.rangeEndingAt(later);
+        when(anyReadFieldRange()).thenAnswer(
+          (_) async => FieldRange(
+            field: fieldWithValues([expected.end]),
+            truncated: false,
+          ),
+        );
+        await withClock(Clock.fixed(later), notifier.retry);
+        verify(
+          mockApi.readFieldRange(
+            channel,
+            1,
+            start: expected.start,
+            end: expected.end,
+          ),
+        ).called(1);
+        expect(notifier.activePreset, custom ? null : preset);
+        expect(notifier.state, isA<FieldChartLoaded>());
+      },
+    );
   }
 
   group('initial state', () {

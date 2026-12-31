@@ -526,6 +526,50 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a failed pin opens the affected channel with its error', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'channels': Channel.listToJson([_channel, _otherChannel]),
+    });
+    final pins = await _pinnedFieldsStorage();
+    await pins.toggle(_otherChannel, 1);
+    when(
+      mockApi.readFeed(any, any),
+    ).thenThrow(const ApiException(ApiErrorCode.tls));
+    when(
+      mockApi.readChannel(_otherChannel),
+    ).thenAnswer((_) async => _otherChannel);
+    await tester.pumpWidget(
+      _wrap(
+        ChannelListScreen(
+          api: mockApi,
+          channelStorage: ChannelStorage(await SharedPreferences.getInstance()),
+          settings: await _settings(),
+          fieldSettingsStorage: await _fieldSettingsStorage(),
+          pinnedFieldsStorage: pins,
+          channelSnapshotStorage: await _channelSnapshotStorage(),
+          backupService: await _backupService(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unavailable'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ChannelDetailScreen>(find.byType(ChannelDetailScreen))
+          .channel,
+      _otherChannel,
+    );
+    expect(find.textContaining('Secure connection failed'), findsOneWidget);
+    expect(find.byType(FieldChartScreen), findsNothing);
+  });
+
   testWidgets(
     'tapping a pinned field whose last reading is older than the default '
     'chart range explains why it is empty and gets to the values in one tap',

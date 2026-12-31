@@ -182,6 +182,10 @@ class _ChannelListScreenState extends State<ChannelListScreen> {
       (c) => c == entry.channel,
       orElse: () => entry.channel,
     );
+    if (entry.state is PinnedEntryError) {
+      _openChannel(channel);
+      return;
+    }
     final snapshot = entry.snapshot;
     final value = snapshot?.value;
     final valueAt = snapshot?.valueAt;

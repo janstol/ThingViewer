@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../api/thingspeak_api.dart';
+import '../api_error_message.dart';
 import '../../export/csv_export.dart';
 import '../../entry_age.dart';
 import '../../l10n/app_localizations.dart';
@@ -309,31 +310,36 @@ class _FieldChartScreenState extends State<FieldChartScreen> {
           :final errorCode,
           :final serverMessage,
         ) =>
-          Builder(
+          LayoutBuilder(
             key: const ValueKey('error'),
-            builder: (context) {
+            builder: (context, constraints) {
               final l10n = AppLocalizations.of(context)!;
-              final message = switch (errorCode) {
-                ApiErrorCode.network => l10n.errorNetwork,
-                ApiErrorCode.credentials => l10n.errorApiCredentials,
-                ApiErrorCode.invalidResponse => l10n.errorInvalidResponse,
-                ApiErrorCode.general => serverMessage ?? l10n.errorGeneral,
-              };
-              if (cachedValues.isEmpty) {
-                return Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        message,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
+              final message = apiErrorMessage(
+                context,
+                widget.channel,
+                errorCode,
+                serverMessage: serverMessage,
+              );
+              final failure = SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
                       ),
-                    ],
-                  ),
-                );
-              }
+                    ),
+                    TextButton(
+                      onPressed: _notifier.retry,
+                      child: Text(l10n.retry),
+                    ),
+                  ],
+                ),
+              );
+              if (cachedValues.isEmpty) return Center(child: failure);
               return Column(
                 children: [
                   Padding(
@@ -365,14 +371,11 @@ class _FieldChartScreenState extends State<FieldChartScreen> {
                             ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(
-                      message,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: constraints.maxHeight / 2,
                     ),
+                    child: failure,
                   ),
                 ],
               );

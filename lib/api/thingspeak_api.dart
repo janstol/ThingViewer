@@ -9,7 +9,7 @@ import '../models/channel_status.dart';
 import '../models/field.dart';
 
 /// Error categories for API failures.
-enum ApiErrorCode { network, credentials, invalidResponse, general }
+enum ApiErrorCode { network, tls, credentials, invalidResponse, general }
 
 /// Thrown when an API request fails.
 class ApiException implements Exception {
@@ -21,9 +21,7 @@ class ApiException implements Exception {
   const ApiException(this.code, [this.serverMessage]);
 
   @override
-  String toString() => serverMessage != null
-      ? 'ApiException($code): $serverMessage'
-      : 'ApiException($code)';
+  String toString() => 'ApiException($code)';
 }
 
 /// Parameters for ThingSpeak API requests.
@@ -195,6 +193,7 @@ class ThingSpeakApi {
   /// Best effort: ThingSpeak answers 404/`-1` for a field that has never been
   /// written, so any failure is reported as "no value" rather than an error.
   Future<FieldValue?> readLastFieldEntry(Channel channel, int fieldId) async {
+    if (parseServerUrl(channel.serverUrl) == null) return null;
     final uri = _buildUri(
       baseUrl: channel.serverUrl,
       path: '/channels/${channel.id}/fields/$fieldId/last.json',
@@ -298,12 +297,25 @@ class ThingSpeakApi {
     );
   }
 
+  static Uri? parseServerUrl(String value) {
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty ||
+        uri.port < 1 ||
+        uri.port > 65535) {
+      return null;
+    }
+    return uri.removeFragment();
+  }
+
   Uri _buildUri({
     required String baseUrl,
     required String path,
     ApiParameters? params,
   }) {
-    final base = Uri.parse(baseUrl);
+    final base = parseServerUrl(baseUrl);
+    if (base == null) throw const ApiException(ApiErrorCode.general);
     final basePath = base.path.replaceAll(RegExp(r'/+$'), '');
     final queryParams = params?.toQueryParameters() ?? const <String, String>{};
     // `Uri.replace` keeps the original query when queryParameters is null,
@@ -316,39 +328,37 @@ class ThingSpeakApi {
   }
 
   Future<String> _sendRequest(Uri uri) async {
-    http.Response response;
+    final http.Response response;
+    final String body;
     try {
       response = await _client.get(uri).timeout(_requestTimeout);
-    } on SocketException catch (e) {
-      throw ApiException(
-        e.osError?.errorCode == 7 ? ApiErrorCode.network : ApiErrorCode.general,
-      );
-    } on Exception catch (e) {
-      // Never log `e` directly: http.ClientException.toString() embeds the
-      // request URI, which can carry a private channel's api_key.
-      debugPrint('API error: ${e.runtimeType}');
+      body = response.body;
+    } on TlsException {
+      throw const ApiException(ApiErrorCode.tls);
+    } on FormatException {
+      throw const ApiException(ApiErrorCode.invalidResponse);
+    } on ArgumentError {
+      throw const ApiException(ApiErrorCode.general);
+    } on Exception {
+      // Both SocketException and http.ClientException can include the full URI.
       throw const ApiException(ApiErrorCode.network);
     }
 
     final status = response.statusCode;
-    if (status == 200) {
-      // ThingSpeak also delivers its error object under 200, so a successful
-      // status alone doesn't mean the body carries data.
-      final bodyError = _errorFromBody(response.body);
-      if (bodyError != null) {
-        throw ApiException(bodyError.code, bodyError.message);
-      }
-      return response.body;
-    }
-
-    if (response.body == '-1' && status == 400) {
+    if (status == 400 && body == '-1') {
       throw const ApiException(ApiErrorCode.credentials);
     }
 
-    final bodyError = _errorFromBody(response.body);
+    final error = _errorFromBody(body);
+    if (status == 200 && error == null) return body;
+
+    // A server can echo the API key or proxy credentials in arbitrary encodings.
+    final authenticated =
+        uri.userInfo.isNotEmpty || uri.queryParameters.containsKey('api_key');
+    final detail = authenticated ? null : error?.message;
     throw ApiException(
-      bodyError?.code ?? ApiErrorCode.general,
-      bodyError?.message ?? 'Error $status',
+      error?.code ?? ApiErrorCode.general,
+      detail ?? (status == 200 ? null : 'Error $status'),
     );
   }
 

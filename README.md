@@ -39,6 +39,14 @@ ThingViewer is an open-source Android app, built with Flutter, for viewing and v
 - Export/import a full backup (saved channels, app settings, pinned fields, and per-field chart overrides) as a single JSON file, with a preview of what an import changes
 - Responsive layout: list and detail side by side on tablets
 
+## Self-hosted servers on iPhone and iPad
+
+Enter the base URL of your ThingSpeak-compatible API in **Server URL**, for example `https://sensor.example.org:8443/thingspeak`. ThingViewer appends the channel and field paths. Enter the Read API Key in the private channel form. Existing proxy URLs with a username and password still work with the Dart HTTP client. Avoid embedding credentials when possible because the app displays and saves the server URL. Use HTTPS with a certificate trusted by the device that matches the hostname or IP address. HTTP exposes the key and readings in transit. Servers and proxies may log query parameters even with HTTPS.
+
+For a local server, connect to its Wi-Fi network. Names such as `sensor.local` or `sensor` must resolve on the device. An address such as `https://192.168.1.20` needs a certificate valid for that IP. These are configuration examples. Physical iOS testing of local names, IP addresses and plain HTTP is still pending. ThingViewer does not bypass certificate checks or add transport security exceptions.
+
+The first local request, including a refresh of a saved channel or pin, may prompt for access. Choose **Allow**. If the request already failed, save again, refresh the channel or tap **Retry**. To restore access, enable ThingViewer under **Settings > Privacy & Security > Local Network** (on older versions, **Privacy > Local Network**). If it still fails, check Wi-Fi, DNS, the server and its port. Public ThingSpeak channels do not require access to your LAN.
+
 ## Installation
 
 Google Play is the recommended source and gets automatic updates.

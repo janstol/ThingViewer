@@ -1115,6 +1115,30 @@ abstract class AppLocalizations {
   /// **'Network error. Please check your connection.'**
   String get errorNetwork;
 
+  /// No description provided for @errorLocalNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot reach the server. Check Wi-Fi and enable ThingViewer in Settings > Privacy & Security > Local Network, then try again.'**
+  String get errorLocalNetwork;
+
+  /// No description provided for @errorCustomNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot reach the server. If it is on your local network, check Wi-Fi and enable ThingViewer in Settings > Privacy & Security > Local Network, then try again.'**
+  String get errorCustomNetwork;
+
+  /// No description provided for @errorTls.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure connection failed. Check the server certificate and hostname.'**
+  String get errorTls;
+
+  /// No description provided for @retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retry;
+
   /// No description provided for @errorApiCredentials.
   ///
   /// In en, this message translates to:
@@ -1462,12 +1486,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No saved channels. Add a channel first to pin its fields.'**
   String get pinnedEditEmpty;
-
-  /// No description provided for @pinnedEditChannelLoadFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t load fields for this channel.'**
-  String get pinnedEditChannelLoadFailed;
 
   /// No description provided for @settingsPinnedFields.
   ///

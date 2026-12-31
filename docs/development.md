@@ -45,6 +45,19 @@ With multiple devices, find the physical device ID using `mise exec -- flutter d
 
 After changing the production icon, run `mise run icons:ios-dev` on macOS with ImageMagick and librsvg installed. The generator overlays `res/images/dev-ribbon.svg` on the 1024 px iOS icon and creates the matching sizes in `AppIconDev.appiconset`. Only icon regeneration needs those tools.
 
+#### Checking local network access
+
+Use a disposable signed Release installation on a physical iPhone with a clean permission state, no debugger and no saved channels or pins. Preserve existing installs, including TestFlight, and never reset device-wide privacy settings. [Flutter debugging](https://docs.flutter.dev/platform-integration/ios/ios-debugging) can trigger a prompt in Debug and Profile independently of channel requests. Use the simulator for layout only. See [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
+
+1. Prepare a controlled ThingSpeak-compatible server on the same Wi-Fi with known numeric readings, metadata, history and both keyless and disposable keyed channels. Check DNS, reachability and certificate names independently. Run the normal app entry point with its HTTP client for every case.
+2. Launch cold, add public channel 9 on `https://api.thingspeak.com`, open detail and a chart and refresh. Expect no LAN prompt. Deny the first local request and check that recovery instructions appear and the public channel still works.
+3. Enable ThingViewer in Settings under Privacy & Security (Privacy on older iOS), then Local Network. Return and retry. Also test Allow on a separate clean installation. The first request may finish before the prompt is answered.
+4. Save a local channel and pin. Revoke access and refresh. Check cached values, the failed pin's detail, chart and pin editor, then restore and retry. Check backgrounding, resuming and relaunching, including persisted channels if iOS ends the process.
+5. Check trusted HTTPS by hostname and by LAN IP with a matching certificate, single-label and .local names, a custom port and path prefix, and keyless HTTP by name and IP. Check actual readings and chart values. Compare a bad certificate, unreachable host and wrong key. Only a credential error should set the authentication badge.
+6. Inspect UI and device logs for a synthetic key and its encoded forms. Never copy secrets, URLs containing keys, headers or response bodies into reports. Record device, OS, SDK, build mode, prompt timing, expected and actual outcomes and gaps. For transport diagnostics record only exception type and numeric OS code. Repeat on iPad when available.
+
+**THVR-4 verification.** Flutter 3.50.0 on macOS passed HTTP loopback reads through a custom port and path using `ThingSpeakApi(http.Client())`. Unsigned iOS builds retained the purpose string, minimum iOS 15 and both expected app identities. Only Debug and Profile had the Flutter VM Bonjour entry. No build had an ATS exception. A Debug run on the iPad (A16) simulator with iPadOS 27.2 showed the recovery message in the split view after a failed localhost request. The physical-device sequence and transport matrix above remain unverified.
+
 ## Tests & analysis
 
 ```bash

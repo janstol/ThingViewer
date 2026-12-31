@@ -96,6 +96,46 @@ void main() {
     ).thenAnswer((_) async => FeedData(fields: _fields, statuses: []));
   });
 
+  testWidgets(
+    'iOS shows recovery alongside cached readings until refresh succeeds',
+    (tester) async {
+      final local = _channel.copyWith(
+        serverUrl: 'https://sensor.local',
+        fieldCount: 1,
+      );
+      var calls = 0;
+      when(mockApi.readChannel(any)).thenAnswer((_) async {
+        if (++calls == 2) throw const ApiException(ApiErrorCode.network);
+        return local;
+      });
+      await tester.pumpWidget(
+        _wrapScaled(
+          Theme(
+            data: AppTheme.light.copyWith(platform: TargetPlatform.iOS),
+            child: ChannelDetailScreen(
+              channel: local,
+              api: mockApi,
+              settings: await _settings(),
+              fieldSettingsStorage: await _fieldSettingsStorage(),
+              pinnedFieldsStorage: await _pinnedFieldsStorage(),
+              channelSnapshotStorage: await _channelSnapshotStorage(),
+            ),
+          ),
+          1.6,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.refresh));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Local Network'), findsOneWidget);
+      expect(find.text('Temp'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.refresh));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Local Network'), findsNothing);
+      expect(find.text('Temp'), findsOneWidget);
+    },
+  );
+
   testWidgets('renders the description above the field list', (tester) async {
     final enrichedChannel = _channel.copyWith(
       name: 'My Channel',

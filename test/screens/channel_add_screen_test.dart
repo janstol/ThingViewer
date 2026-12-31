@@ -1,3 +1,6 @@
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:thingviewer/api/thingspeak_api.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
@@ -53,6 +56,51 @@ void main() {
 
   setUp(() {
     mockApi = MockThingSpeakApi();
+  });
+
+  testWidgets('private edits retain the key for retry and hide echoed URLs', (
+    tester,
+  ) async {
+    const key = 'synthetic+/=';
+    final channel = _existing.copyWith(
+      serverUrl: 'https://sensor.local',
+      isPublic: false,
+      apiKey: key,
+    );
+    var attempts = 0;
+    final client = MockClient((request) async {
+      if (!request.url.path.endsWith('feeds.json')) {
+        return http.Response('{}', 200);
+      }
+      expect(request.url.queryParameters['api_key'], key);
+      if (++attempts == 1) throw http.ClientException(key, request.url);
+      return http.Response('{"error":"${request.url} $key"}', 200);
+    });
+    addTearDown(client.close);
+    await tester.pumpWidget(
+      _wrap(
+        Theme(
+          data: ThemeData(platform: TargetPlatform.iOS),
+          child: ChannelAddScreen(
+            api: ThingSpeakApi(client),
+            initialChannel: channel,
+          ),
+        ),
+      ),
+    );
+    await tester.ensureVisible(find.text('Save'));
+    await _tapSave(tester);
+    expect(find.textContaining('Local Network'), findsOneWidget);
+    await tester.ensureVisible(find.text('Save'));
+    await _tapSave(tester);
+    expect(attempts, 2);
+    expect(find.text('An error occurred.'), findsOneWidget);
+    final keyField = tester.widget<EditableText>(find.text(key));
+    expect(keyField.obscureText, isTrue);
+    for (final label in tester.widgetList<Text>(find.byType(Text))) {
+      expect(label.data, isNot(contains('synthetic')));
+    }
+    expect(find.textContaining('api_key='), findsNothing);
   });
 
   testWidgets('shows an error for an empty server URL', (tester) async {

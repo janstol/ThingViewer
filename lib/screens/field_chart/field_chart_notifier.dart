@@ -128,6 +128,11 @@ class FieldChartNotifier extends ChangeNotifier {
   Future<void> applyPreset(RangePreset preset) =>
       _load(preset.rangeEndingAt(clock.now()), preset);
 
+  Future<void> retry() {
+    final preset = _activePreset;
+    return preset == null ? applyFilter(_range) : applyPreset(preset);
+  }
+
   Future<void> applyFilter(DateTimeRange range) => _load(range, null);
 
   Future<void> _load(DateTimeRange range, RangePreset? preset) async {

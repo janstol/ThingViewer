@@ -20,6 +20,7 @@ import 'package:thingviewer/screens/channel_settings/channel_settings_screen.dar
 import 'package:thingviewer/screens/channel_detail/channel_detail_screen.dart';
 import 'package:thingviewer/screens/channel_list/channel_list_screen.dart';
 import 'package:thingviewer/screens/channel_status/channel_status_screen.dart';
+import 'package:thingviewer/screens/field_chart/field_chart.dart';
 import 'package:thingviewer/screens/field_chart/field_chart_screen.dart';
 import 'package:thingviewer/screens/field_settings/field_settings_screen.dart';
 import 'package:thingviewer/screens/import_preview/import_preview_screen.dart';
@@ -602,6 +603,99 @@ void main() {
         await tester.pumpAndSettle();
 
         await _checkA11y(tester);
+      });
+
+      testWidgets('local pinned fields retry at large text', (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        _setNarrowSurface(tester);
+        final local = _channel.copyWith(serverUrl: 'http://sensor.local');
+        var failed = false;
+        when(mockApi.readFeed(any, any)).thenAnswer((_) async {
+          if (!failed) {
+            failed = true;
+            throw const ApiException(ApiErrorCode.network);
+          }
+          return FeedData(fields: _fields, statuses: []);
+        });
+        await tester.pumpWidget(
+          _wrap(
+            Theme(
+              data:
+                  (themeMode == ThemeMode.light
+                          ? AppTheme.light
+                          : AppTheme.dark)
+                      .copyWith(platform: TargetPlatform.iOS),
+              child: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(400, 800),
+                  textScaler: TextScaler.linear(1.6),
+                ),
+                child: PinnedEditScreen(
+                  api: mockApi,
+                  pinnedFieldsStorage: await _pinnedFieldsStorage(),
+                  channels: [local],
+                ),
+              ),
+            ),
+            themeMode,
+          ),
+        );
+        await tester.tap(find.text(local.displayName));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Local Network'), findsOneWidget);
+        await _checkA11y(tester);
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+        expect(find.text('Temp'), findsOneWidget);
+        expect(find.text('Retry'), findsNothing);
+      });
+
+      testWidgets('local chart retry preserves cached readings', (
+        tester,
+      ) async {
+        SharedPreferences.setMockInitialValues({});
+        var calls = 0;
+        when(
+          mockApi.readFieldRange(
+            any,
+            any,
+            apiKey: anyNamed('apiKey'),
+            start: anyNamed('start'),
+            end: anyNamed('end'),
+          ),
+        ).thenAnswer((_) async {
+          if (++calls == 1) throw const ApiException(ApiErrorCode.network);
+          return FieldRange(field: _fields.first, truncated: false);
+        });
+        await tester.pumpWidget(
+          _wrap(
+            Theme(
+              data:
+                  (themeMode == ThemeMode.light
+                          ? AppTheme.light
+                          : AppTheme.dark)
+                      .copyWith(platform: TargetPlatform.iOS),
+              child: FieldChartScreen(
+                channel: _channel.copyWith(serverUrl: 'https://[fd00::1]'),
+                field: _fields.first,
+                api: mockApi,
+                settings: await _settings(),
+                fieldSettingsStorage: await _fieldSettingsStorage(),
+                pinnedFieldsStorage: await _pinnedFieldsStorage(),
+              ),
+            ),
+            themeMode,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Local Network'), findsOneWidget);
+        final chart = tester.widget<FieldChart>(find.byType(FieldChart));
+        expect(chart.values, orderedEquals(_fields.first.values));
+        await _checkA11y(tester);
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+        expect(calls, 2);
+        expect(find.text('Retry'), findsNothing);
       });
 
       testWidgets('pinned fields picker', (tester) async {
