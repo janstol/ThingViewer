@@ -84,6 +84,7 @@ class _ChannelAddScreenState extends State<ChannelAddScreen> {
             children: [
               TextFormField(
                 controller: _serverUrlController,
+                onChanged: (_) => _apiKeyController.clear(),
                 decoration: InputDecoration(labelText: l10n.fieldServerUrl),
                 keyboardType: TextInputType.url,
                 validator: (v) => _validateServerUrl(v, l10n),

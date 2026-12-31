@@ -38,6 +38,7 @@ class Channel {
     String? serverUrl,
     bool? isPublic,
     String? apiKey,
+    bool clearApiKey = false,
     String? name,
     String? description,
     String? url,
@@ -51,7 +52,9 @@ class Channel {
       id: id ?? this.id,
       serverUrl: serverUrl ?? this.serverUrl,
       isPublic: isPublic ?? this.isPublic,
-      apiKey: apiKey ?? this.apiKey,
+      apiKey: clearApiKey || (isPublic ?? this.isPublic)
+          ? null
+          : apiKey ?? this.apiKey,
       name: name ?? this.name,
       description: description ?? this.description,
       url: url ?? this.url,
@@ -63,11 +66,11 @@ class Channel {
     );
   }
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson({bool includeApiKey = true}) => {
     'id': id,
     'serverUrl': serverUrl,
     'isPublic': isPublic,
-    if (apiKey != null) 'apiKey': apiKey,
+    if (includeApiKey && apiKey != null) 'apiKey': apiKey,
     if (name != null) 'name': name,
     if (authError) 'authError': authError,
     if (!settings.isDefault) 'settings': settings.toJson(),
@@ -92,8 +95,12 @@ class Channel {
         .toList();
   }
 
-  static String listToJson(List<Channel> channels) =>
-      jsonEncode(channels.map((c) => c.toJson()).toList());
+  static String listToJson(
+    List<Channel> channels, {
+    bool includeApiKey = true,
+  }) => jsonEncode(
+    channels.map((c) => c.toJson(includeApiKey: includeApiKey)).toList(),
+  );
 
   @override
   bool operator ==(Object other) =>

@@ -106,7 +106,22 @@ class _ChannelListScreenState extends State<ChannelListScreen> {
   @override
   void initState() {
     super.initState();
-    _notifier = ChannelListNotifier(widget.channelStorage);
+    _notifier = ChannelListNotifier(
+      widget.channelStorage,
+      onFailure: (error) {
+        if (!mounted) return;
+        final l10n = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is RollbackIncomplete
+                  ? l10n.rollbackFailed
+                  : l10n.storageFailed,
+            ),
+          ),
+        );
+      },
+    );
     _pinnedNotifier = PinnedNotifier(
       widget.api,
       widget.pinnedFieldsStorage,
@@ -143,21 +158,17 @@ class _ChannelListScreenState extends State<ChannelListScreen> {
 
   void _refreshPinned() => _pinnedNotifier.setChannels(_channels);
 
-  // Awaits the notifier's own removal (and its notifyListeners) before
-  // touching the snapshot store. Both do their in-memory removal
-  // synchronously but defer notifyListeners until after an awaited prefs
-  // write, so firing them concurrently races those writes: if the
-  // snapshot store's write won, its listener rebuilt the list while
-  // notifier.state still held the deleted channel, recreating a
-  // Dismissible with the same key as the one that had already fired
-  // onDismissed — which Flutter's Dismissible asserts on.
   Future<void> _removeChannel(Channel channel) async {
-    if (_selectedChannel == channel) {
+    _pinnedNotifier.invalidate();
+    final removed = await _notifier.removeChannel(
+      channel,
+      write: () => widget.channelSnapshotStorage.remove(channel),
+      reload: widget.channelSnapshotStorage.reload,
+    );
+    if (!mounted) return;
+    if (removed && _selectedChannel == channel) {
       setState(() => _selectedChannel = null);
     }
-    _pinnedNotifier.invalidate();
-    await _notifier.removeChannel(channel);
-    await widget.channelSnapshotStorage.remove(channel);
     _refreshPinned();
   }
 
@@ -325,16 +336,45 @@ class _ChannelListScreenState extends State<ChannelListScreen> {
   }
 
   Future<void> _onChannelEdited(Channel original, Channel updated) async {
-    if (original != updated) {
-      _pinnedNotifier.invalidate();
-      await widget.fieldSettingsStorage.migrateChannel(original, updated);
-      await widget.pinnedFieldsStorage.migrateChannel(original, updated);
-      await widget.channelSnapshotStorage.migrateChannel(original, updated);
-      if (widget.settings.isStartChannel(original)) {
-        await widget.settings.setStartChannel(updated);
-      }
+    final changed = original != updated;
+    if (changed) _pinnedNotifier.invalidate();
+    final saved = await _notifier.replaceChannel(
+      original,
+      updated,
+      write: !changed
+          ? null
+          : () async {
+              await widget.fieldSettingsStorage.migrateChannel(
+                original,
+                updated,
+              );
+              await widget.pinnedFieldsStorage.migrateChannel(
+                original,
+                updated,
+              );
+              await widget.channelSnapshotStorage.migrateChannel(
+                original,
+                updated,
+              );
+              if (widget.settings.isStartChannel(original)) {
+                await widget.settings.setStartChannel(
+                  updated,
+                  propagateFailure: true,
+                );
+              }
+            },
+      reload: () {
+        widget.fieldSettingsStorage.reload();
+        widget.pinnedFieldsStorage.reload();
+        widget.channelSnapshotStorage.reload();
+        widget.settings.reload();
+      },
+    );
+    if (!saved) {
+      if (mounted && changed) _refreshPinned();
+      throw StateError('Channel edit failed');
     }
-    await _notifier.replaceChannel(original, updated);
+    if (!mounted) return;
     if (_selectedChannel == original) {
       setState(() => _selectedChannel = updated);
     }
@@ -350,7 +390,7 @@ class _ChannelListScreenState extends State<ChannelListScreen> {
             ChannelAddScreen(api: widget.api, existingChannels: existing),
       ),
     );
-    if (channel != null && mounted) _notifier.addChannel(channel);
+    if (channel != null && mounted) await _notifier.addChannel(channel);
   }
 
   void _onImported() {
@@ -806,9 +846,14 @@ class _ChannelListBody extends StatelessWidget {
                           final item = Dismissible(
                             key: ValueKey(channel),
                             direction: DismissDirection.endToStart,
-                            confirmDismiss: (_) =>
-                                _confirmDelete(context, channel),
-                            onDismissed: (_) => onDelete(channel),
+                            confirmDismiss: (_) async {
+                              if (await _confirmDelete(context, channel) ==
+                                  true) {
+                                onDelete(channel);
+                              }
+                              // The committed list removes the row. A failed save leaves it in place.
+                              return false;
+                            },
                             background: Container(
                               color: Theme.of(context).colorScheme.error,
                               alignment: Alignment.centerRight,
@@ -929,7 +974,10 @@ class _CorruptedBody extends StatelessWidget {
   Future<void> _discard(BuildContext context) async {
     final l10n = AppLocalizations.of(context)!;
     if (!await confirmDiscard(context, l10n.recoveryStoreChannels)) return;
-    await channelStorage.discardCorrupt();
+    if (!context.mounted ||
+        !await discardWithFeedback(context, channelStorage.discardCorrupt)) {
+      return;
+    }
     onChanged();
   }
 
@@ -1062,14 +1110,17 @@ class _ChannelTile extends StatelessWidget {
             if (hasDataLine)
               Text(formatEntryAge(l10n, now.difference(newestValueAt))),
             Text('${channel.serverUrl} · ${channel.id}', style: identityStyle),
-            if (channel.authError)
+            if (channel.authError ||
+                (!channel.isPublic && (channel.apiKey?.isEmpty ?? true)))
               Row(
                 children: [
                   Icon(Icons.error_outline, size: 14, color: errorColor),
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(
-                      l10n.channelListAuthError,
+                      !channel.isPublic && (channel.apiKey?.isEmpty ?? true)
+                          ? l10n.importPreviewNeedsApiKey
+                          : l10n.channelListAuthError,
                       style: TextStyle(color: errorColor),
                     ),
                   ),

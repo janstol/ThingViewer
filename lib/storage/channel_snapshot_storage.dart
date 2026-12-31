@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/channel.dart';
 import '../models/channel_snapshot.dart';
+import 'checked_write.dart';
 import 'storage_recovery.dart';
 
 const _kChannelSnapshotsKey = 'channelSnapshots';
@@ -35,7 +36,7 @@ class ChannelSnapshotStorage extends ChangeNotifier {
 
   Future<void> discardCorrupt() async {
     await clearQuarantine(_prefs, _kChannelSnapshotsKey);
-    await _prefs.remove(_kChannelSnapshotsKey);
+    await _prefs.remove(_kChannelSnapshotsKey).checked();
     reload();
   }
 
@@ -58,7 +59,11 @@ class ChannelSnapshotStorage extends ChangeNotifier {
     _snapshots[key] = existing == null
         ? snapshot
         : snapshot.mergedWith(existing);
-    await _persist();
+    try {
+      await _persist();
+    } catch (_) {
+      // Refresh results remain usable in memory even when the cache cannot be saved.
+    }
     notifyListeners();
   }
 
@@ -79,10 +84,12 @@ class ChannelSnapshotStorage extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _persist() => _prefs.setString(
-    _kChannelSnapshotsKey,
-    jsonEncode(_snapshots.map((k, v) => MapEntry(k, v.toJson()))),
-  );
+  Future<void> _persist() => _prefs
+      .setString(
+        _kChannelSnapshotsKey,
+        jsonEncode(_snapshots.map((k, v) => MapEntry(k, v.toJson()))),
+      )
+      .checked();
 
   /// Re-reads the in-memory cache from [_prefs], picking up any changes
   /// written directly to storage since construction.

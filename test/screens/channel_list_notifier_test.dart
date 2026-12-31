@@ -45,7 +45,16 @@ class _FakeChannelStorage implements ChannelStorage {
   String? get rawJson => null;
 
   @override
-  Future<void> restoreRawJson(String? rawJson) async {}
+  Future<void> mutate(
+    List<Channel> Function(List<Channel>) change, {
+    Set<String> dependentKeys = const {},
+    Future<void> Function()? write,
+    void Function()? reload,
+    bool discard = false,
+  }) async {
+    await saveChannels(change(loadChannels()));
+    await write?.call();
+  }
 }
 
 const _a = Channel(

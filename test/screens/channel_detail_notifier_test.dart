@@ -558,7 +558,7 @@ void main() {
     test(
       'setChannel during an in-flight fetch drops the old response',
       () async {
-        final edited = channel.copyWith(apiKey: 'edited-key');
+        final edited = channel.copyWith(isPublic: false, apiKey: 'edited-key');
         final oldChannel = Completer<Channel>();
         when(mockApi.readChannel(any)).thenAnswer((inv) {
           final c = inv.positionalArguments.first as Channel;
@@ -647,7 +647,7 @@ void main() {
     test(
       'setChannel during sparse-field recovery drops the old recovery',
       () async {
-        final edited = channel.copyWith(apiKey: 'edited-key');
+        final edited = channel.copyWith(isPublic: false, apiKey: 'edited-key');
         when(mockApi.readChannel(any)).thenAnswer((inv) async {
           final c = inv.positionalArguments.first as Channel;
           return enrichedChannel.copyWith(

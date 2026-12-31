@@ -127,6 +127,50 @@ void main() {
     mockApi = MockThingSpeakApi();
   });
 
+  testWidgets('failed identity edit restarts the pinned refresh', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'channels': Channel.listToJson([_channel, _otherChannel]),
+      'startChannelId': _channel.id,
+      'startChannelServerUrl': _channel.serverUrl,
+    });
+    final pins = await _pinnedFieldsStorage();
+    await pins.toggle(_otherChannel, 1);
+    when(mockApi.readChannel(any)).thenAnswer((_) async => _channel);
+    when(
+      mockApi.readFeed(any, any),
+    ).thenAnswer((_) async => FeedData(fields: _fields, statuses: []));
+    await tester.pumpWidget(
+      _wrap(
+        ChannelListScreen(
+          api: mockApi,
+          channelStorage: ChannelStorage(await SharedPreferences.getInstance()),
+          settings: await _settings(),
+          fieldSettingsStorage: await _fieldSettingsStorage(),
+          pinnedFieldsStorage: pins,
+          channelSnapshotStorage: await _channelSnapshotStorage(),
+          backupService: await _backupService(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final detail = tester.widget<ChannelDetailScreen>(
+      find.byType(ChannelDetailScreen),
+    );
+    clearInteractions(mockApi);
+    await expectLater(
+      detail.onChannelEdited!(_channel, _otherChannel),
+      throwsStateError,
+    );
+    await tester.pumpAndSettle();
+    verify(mockApi.readFeed(_otherChannel, any)).called(1);
+  });
+
   testWidgets('shows empty-state message with no saved channels', (
     tester,
   ) async {

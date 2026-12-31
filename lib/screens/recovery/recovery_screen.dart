@@ -25,6 +25,25 @@ Future<void> saveCorruptRaw(
   String raw,
 ) async {
   final l10n = AppLocalizations.of(context)!;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      title: Text(l10n.recoverySaveRawData),
+      content: Text(l10n.rawWarning),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(l10n.labelCancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(l10n.recoverySaveRawData),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
   final fileName =
       'thingviewer-corrupt-$storeKey-'
       '${DateFormat('yyyy-MM-dd').format(DateTime.now())}.json';
@@ -194,7 +213,7 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
 
   Future<void> _discard(_RecoverableStore store) async {
     if (!await confirmDiscard(context, store.title)) return;
-    await store.discard();
+    if (!mounted || !await discardWithFeedback(context, store.discard)) return;
     widget.onChanged();
     if (mounted) setState(() {});
   }
@@ -282,5 +301,28 @@ class _StoreTile extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+Future<bool> discardWithFeedback(
+  BuildContext context,
+  Future<void> Function() discard,
+) async {
+  try {
+    await discard();
+    return true;
+  } catch (error) {
+    if (!context.mounted) return false;
+    final l10n = AppLocalizations.of(context)!;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          error is RollbackIncomplete
+              ? l10n.rollbackFailed
+              : l10n.storageFailed,
+        ),
+      ),
+    );
+    return false;
   }
 }

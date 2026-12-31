@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/channel.dart';
+import 'checked_write.dart';
 
 const _kThemeModeKey = 'themeMode';
 const _kDateFormatKey = 'dateFormat';
@@ -48,21 +49,21 @@ class SettingsStorage {
   }
 
   Future<void> saveThemeMode(ThemeMode mode) async {
-    await _prefs.setInt(_kThemeModeKey, mode.index);
+    await _prefs.setInt(_kThemeModeKey, mode.index).checked();
   }
 
   String get dateFormat =>
       _prefs.getString(_kDateFormatKey) ?? defaultDateFormat;
 
   Future<void> saveDateFormat(String format) async {
-    await _prefs.setString(_kDateFormatKey, format);
+    await _prefs.setString(_kDateFormatKey, format).checked();
   }
 
   String get timeFormat =>
       _prefs.getString(_kTimeFormatKey) ?? defaultTimeFormat;
 
   Future<void> saveTimeFormat(String format) async {
-    await _prefs.setString(_kTimeFormatKey, format);
+    await _prefs.setString(_kTimeFormatKey, format).checked();
   }
 
   TimezoneDisplay get timezoneDisplay =>
@@ -72,7 +73,7 @@ class SettingsStorage {
       defaultTimezoneDisplay;
 
   Future<void> saveTimezoneDisplay(TimezoneDisplay value) async {
-    await _prefs.setInt(_kTimezoneDisplayKey, value.index);
+    await _prefs.setInt(_kTimezoneDisplayKey, value.index).checked();
   }
 
   EntryTimeDisplay get entryTimeDisplay =>
@@ -82,7 +83,7 @@ class SettingsStorage {
       defaultEntryTimeDisplay;
 
   Future<void> saveEntryTimeDisplay(EntryTimeDisplay value) async {
-    await _prefs.setInt(_kEntryTimeDisplayKey, value.index);
+    await _prefs.setInt(_kEntryTimeDisplayKey, value.index).checked();
   }
 
   int? get startChannelId => _prefs.getInt(_kStartChannelIdKey);
@@ -92,11 +93,13 @@ class SettingsStorage {
 
   Future<void> saveStartChannel(Channel? channel) async {
     if (channel == null) {
-      await _prefs.remove(_kStartChannelIdKey);
-      await _prefs.remove(_kStartChannelServerUrlKey);
+      await _prefs.remove(_kStartChannelIdKey).checked();
+      await _prefs.remove(_kStartChannelServerUrlKey).checked();
     } else {
-      await _prefs.setInt(_kStartChannelIdKey, channel.id);
-      await _prefs.setString(_kStartChannelServerUrlKey, channel.serverUrl);
+      await _prefs.setInt(_kStartChannelIdKey, channel.id).checked();
+      await _prefs
+          .setString(_kStartChannelServerUrlKey, channel.serverUrl)
+          .checked();
     }
   }
 
@@ -117,40 +120,43 @@ class SettingsStorage {
   Future<void> importJson(Map<String, dynamic> json) async {
     final themeModeValue = json[_kThemeModeKey];
     if (themeModeValue is int) {
-      await _prefs.setInt(_kThemeModeKey, themeModeValue.clamp(0, 2));
+      await _prefs.setInt(_kThemeModeKey, themeModeValue.clamp(0, 2)).checked();
     }
     final dateFormatValue = json[_kDateFormatKey];
     if (dateFormatValue is String) {
-      await _prefs.setString(_kDateFormatKey, dateFormatValue);
+      await _prefs.setString(_kDateFormatKey, dateFormatValue).checked();
     }
     final timeFormatValue = json[_kTimeFormatKey];
     if (timeFormatValue is String) {
-      await _prefs.setString(_kTimeFormatKey, timeFormatValue);
+      await _prefs.setString(_kTimeFormatKey, timeFormatValue).checked();
     }
     final timezoneDisplayValue = json[_kTimezoneDisplayKey];
     if (timezoneDisplayValue is int) {
-      await _prefs.setInt(
-        _kTimezoneDisplayKey,
-        timezoneDisplayValue.clamp(0, TimezoneDisplay.values.length - 1),
-      );
+      await _prefs
+          .setInt(
+            _kTimezoneDisplayKey,
+            timezoneDisplayValue.clamp(0, TimezoneDisplay.values.length - 1),
+          )
+          .checked();
     }
     final entryTimeDisplayValue = json[_kEntryTimeDisplayKey];
     if (entryTimeDisplayValue is int) {
-      await _prefs.setInt(
-        _kEntryTimeDisplayKey,
-        entryTimeDisplayValue.clamp(0, EntryTimeDisplay.values.length - 1),
-      );
+      await _prefs
+          .setInt(
+            _kEntryTimeDisplayKey,
+            entryTimeDisplayValue.clamp(0, EntryTimeDisplay.values.length - 1),
+          )
+          .checked();
     }
     final startChannelIdValue = json[_kStartChannelIdKey];
     if (startChannelIdValue is int) {
-      await _prefs.setInt(_kStartChannelIdKey, startChannelIdValue);
+      await _prefs.setInt(_kStartChannelIdKey, startChannelIdValue).checked();
     }
     final startChannelServerUrlValue = json[_kStartChannelServerUrlKey];
     if (startChannelServerUrlValue is String) {
-      await _prefs.setString(
-        _kStartChannelServerUrlKey,
-        startChannelServerUrlValue,
-      );
+      await _prefs
+          .setString(_kStartChannelServerUrlKey, startChannelServerUrlValue)
+          .checked();
     }
   }
 
@@ -166,11 +172,11 @@ class SettingsStorage {
     for (final entry in snapshot.entries) {
       final value = entry.value;
       if (value == null) {
-        await _prefs.remove(entry.key);
+        await _prefs.remove(entry.key).checked();
       } else if (value is int) {
-        await _prefs.setInt(entry.key, value);
+        await _prefs.setInt(entry.key, value).checked();
       } else if (value is String) {
-        await _prefs.setString(entry.key, value);
+        await _prefs.setString(entry.key, value).checked();
       }
     }
   }

@@ -29,6 +29,33 @@ void main() {
     expect(storage.loadChannels(), [_channel]);
   });
 
+  test(
+    'legacy duplicates keep the first row and allow unrelated edits',
+    () async {
+      final other = _channel.copyWith(serverUrl: 'https://other.invalid');
+      SharedPreferences.setMockInitialValues({
+        'channels': Channel.listToJson([
+          _channel,
+          _channel.copyWith(name: 'duplicate'),
+          other,
+        ]),
+      });
+      final storage = ChannelStorage(await SharedPreferences.getInstance());
+      expect(storage.loadChannels(), [_channel, other]);
+      await storage.mutate(
+        (rows) => rows..[1] = other.copyWith(name: 'edited'),
+      );
+      expect(Channel.listFromJson(storage.rawJson!).map((c) => c.name), [
+        null,
+        'edited',
+      ]);
+      await expectLater(
+        storage.mutate((rows) => rows..add(_channel)),
+        throwsStateError,
+      );
+    },
+  );
+
   group('a corrupt blob', () {
     test('yields an empty list and reports a total issue', () async {
       SharedPreferences.setMockInitialValues({'channels': 'not json'});

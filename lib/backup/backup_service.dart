@@ -14,7 +14,14 @@ const _kBackupVersion = 2;
 
 enum BackupExportMode { full, withoutApiKeys }
 
-enum BackupErrorType { notABackup, newerVersion, malformed }
+enum BackupErrorType {
+  notABackup,
+  newerVersion,
+  malformed,
+  rollback,
+  unsafeUrl,
+  missingKey,
+}
 
 class BackupException implements Exception {
   final BackupErrorType type;
@@ -92,21 +99,52 @@ class BackupService {
 
   Future<String> export({BackupExportMode mode = BackupExportMode.full}) async {
     final version = await appVersion();
+    final channels = _channelStorage.loadChannels();
+    final full = mode == BackupExportMode.full;
+    if (full &&
+        channels.any((c) => !c.isPublic && (c.apiKey?.isEmpty ?? true))) {
+      throw BackupException(BackupErrorType.missingKey, 'Missing private key');
+    }
+    final settings = _settingsStorage.exportJson();
+    final charts = _fieldSettingsStorage.exportJson();
+    final pins = _pinnedFieldsStorage.exportJson();
+    for (final url in [
+      for (final c in channels) c.serverUrl,
+      if (settings['startChannelServerUrl'] case String url) url,
+      for (final key in charts.keys) key.split('|').first,
+      for (final pin in pins) pin['serverUrl'] as String,
+    ]) {
+      final uri = Uri.tryParse(url);
+      if (uri == null ||
+          uri.userInfo.isNotEmpty ||
+          uri.queryParameters.keys.any(
+            (key) => const {
+              'apikey',
+              'readapikey',
+              'writeapikey',
+              'key',
+              'token',
+              'accesstoken',
+            }.contains(key.toLowerCase().replaceAll(RegExp('[-_]'), '')),
+          )) {
+        throw BackupException(
+          BackupErrorType.unsafeUrl,
+          'Check server addresses',
+        );
+      }
+    }
     final json = {
       'app': _kBackupApp,
       'version': _kBackupVersion,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       if (version.isNotEmpty) 'appVersion': version,
       if (mode == BackupExportMode.withoutApiKeys) 'apiKeysExcluded': true,
-      'channels': _channelStorage.loadChannels().map((c) => c.toJson()).map((
-        json,
-      ) {
-        if (mode == BackupExportMode.withoutApiKeys) json.remove('apiKey');
-        return json;
-      }).toList(),
-      'settings': _settingsStorage.exportJson(),
-      'fieldChartSettings': _fieldSettingsStorage.exportJson(),
-      'pinnedFields': _pinnedFieldsStorage.exportJson(),
+      'channels': channels
+          .map((c) => c.toJson(includeApiKey: full && !c.isPublic))
+          .toList(),
+      'settings': settings,
+      'fieldChartSettings': charts,
+      'pinnedFields': pins,
     };
     return const JsonEncoder.withIndent('  ').convert(json);
   }
@@ -151,7 +189,12 @@ class BackupService {
             continue;
           }
           try {
-            channels.add(Channel.fromJson(entry));
+            final c = Channel.fromJson(entry);
+            channels.add(
+              c.isPublic || decoded['apiKeysExcluded'] == true
+                  ? c.copyWith(clearApiKey: true)
+                  : c,
+            );
           } catch (_) {
             skippedEntries++;
           }
@@ -212,7 +255,7 @@ class BackupService {
         skippedEntries: skippedEntries,
       );
     } catch (e) {
-      throw BackupException(BackupErrorType.malformed, e.toString());
+      throw BackupException(BackupErrorType.malformed, 'Invalid backup');
     }
   }
 
@@ -220,10 +263,11 @@ class BackupService {
   /// saved copy, if there is one, rather than either losing a key the app
   /// cannot recover or silently leaving the channel unable to authenticate.
   Channel _withKey(Channel incoming, Channel? existing) {
-    if (incoming.isPublic || incoming.apiKey?.isNotEmpty == true) {
+    if (incoming.isPublic) return incoming.copyWith(clearApiKey: true);
+    if (incoming.apiKey?.isNotEmpty == true) {
       return incoming;
     }
-    final key = existing?.apiKey;
+    final key = existing?.isPublic == true ? null : existing?.apiKey;
     if (key != null && key.isNotEmpty) return incoming.copyWith(apiKey: key);
     return incoming.copyWith(authError: true);
   }
@@ -328,67 +372,71 @@ class BackupService {
     BackupContents contents,
     ImportSelection selection,
   ) async {
-    final channelsSnapshot = _channelStorage.rawJson;
-    final fieldChartSettingsSnapshot = _fieldSettingsStorage.rawJson;
-    final pinnedFieldsSnapshot = _pinnedFieldsStorage.rawJson;
-    final settingsSnapshot = _settingsStorage.snapshotForImport();
-
     try {
-      final saved = _channelStorage.loadChannels();
-      final existingByIdentity = {for (final c in saved) c: c};
-      final reconciledByIdentity = {
-        for (final c in selection.channels)
-          c: _withKey(c, existingByIdentity[c]),
-      };
-      final incomingIdentities = (contents.channels ?? const <Channel>[])
-          .toSet();
+      await _channelStorage.mutate(
+        (saved) {
+          final existingByIdentity = {for (final c in saved) c: c};
+          final reconciledByIdentity = {
+            for (final c in selection.channels)
+              c: _withKey(c, existingByIdentity[c]),
+          };
+          final incomingIdentities = (contents.channels ?? const <Channel>[])
+              .toSet();
 
-      final result = <Channel>[];
-      for (final c in saved) {
-        if (selection.removeChannelsNotInBackup &&
-            !incomingIdentities.contains(c)) {
-          continue;
-        }
-        result.add(reconciledByIdentity[c] ?? c);
-      }
-      for (final entry in reconciledByIdentity.entries) {
-        if (!existingByIdentity.containsKey(entry.key)) {
-          result.add(entry.value);
-        }
-      }
-      await _channelStorage.saveChannels(result);
+          final result = <Channel>[];
+          for (final c in saved) {
+            if (selection.removeChannelsNotInBackup &&
+                !incomingIdentities.contains(c)) {
+              continue;
+            }
+            result.add(reconciledByIdentity[c] ?? c);
+          }
+          for (final entry in reconciledByIdentity.entries) {
+            if (!existingByIdentity.containsKey(entry.key)) {
+              result.add(entry.value);
+            }
+          }
+          return result;
+        },
+        dependentKeys: {
+          ..._settingsStorage.snapshotForImport().keys,
+          'fieldChartSettings',
+          'pinnedFields',
+        },
+        reload: () {
+          _fieldSettingsStorage.reload();
+          _pinnedFieldsStorage.reload();
+        },
+        write: () async {
+          final settings = contents.settings;
+          if (settings != null) {
+            final allowedKeys = {
+              for (final key in selection.settingKeys) ...key.prefsKeys,
+            };
+            await _settingsStorage.importJson({
+              for (final entry in settings.entries)
+                if (allowedKeys.contains(entry.key)) entry.key: entry.value,
+            });
+          }
 
-      final settings = contents.settings;
-      if (settings != null) {
-        final allowedKeys = {
-          for (final key in selection.settingKeys) ...key.prefsKeys,
-        };
-        await _settingsStorage.importJson({
-          for (final entry in settings.entries)
-            if (allowedKeys.contains(entry.key)) entry.key: entry.value,
-        });
-      }
+          final fieldChartSettings = contents.fieldChartSettings;
+          if (fieldChartSettings != null) {
+            await _fieldSettingsStorage.mergeJson({
+              for (final entry in fieldChartSettings.entries)
+                if (selection.fieldChartSettingsKeys.contains(entry.key))
+                  entry.key: entry.value.toJson(),
+            });
+          }
 
-      final fieldChartSettings = contents.fieldChartSettings;
-      if (fieldChartSettings != null) {
-        await _fieldSettingsStorage.mergeJson({
-          for (final entry in fieldChartSettings.entries)
-            if (selection.fieldChartSettingsKeys.contains(entry.key))
-              entry.key: entry.value.toJson(),
-        });
-      }
-
-      await _pinnedFieldsStorage.mergeJson(
-        selection.pinnedFields.map((p) => p.toJson()).toList(),
+          await _pinnedFieldsStorage.mergeJson(
+            selection.pinnedFields.map((p) => p.toJson()).toList(),
+          );
+        },
       );
-    } catch (e) {
-      await _channelStorage.restoreRawJson(channelsSnapshot);
-      await _fieldSettingsStorage.restoreRawJson(fieldChartSettingsSnapshot);
-      _fieldSettingsStorage.reload();
-      await _pinnedFieldsStorage.restoreRawJson(pinnedFieldsSnapshot);
-      _pinnedFieldsStorage.reload();
-      await _settingsStorage.restoreSnapshot(settingsSnapshot);
-      throw BackupException(BackupErrorType.malformed, e.toString());
+    } on RollbackIncomplete {
+      throw BackupException(BackupErrorType.rollback, 'Rollback incomplete');
+    } catch (_) {
+      throw BackupException(BackupErrorType.malformed, 'Import failed');
     }
   }
 }

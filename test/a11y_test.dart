@@ -8,6 +8,8 @@ import 'package:thingviewer/api/thingspeak_api.dart';
 import 'package:thingviewer/backup/backup_service.dart';
 import 'package:thingviewer/backup/import_plan.dart';
 import 'package:thingviewer/l10n/app_localizations.dart';
+import 'package:thingviewer/main.dart' show StorageRetry;
+import 'package:thingviewer/screens/recovery/recovery_screen.dart';
 import 'package:thingviewer/models/channel.dart';
 import 'package:thingviewer/models/channel_settings.dart';
 import 'package:thingviewer/models/channel_snapshot.dart';
@@ -213,6 +215,43 @@ void main() {
 
   for (final themeMode in [ThemeMode.light, ThemeMode.dark]) {
     group(themeMode.name, () {
+      testWidgets('storage retry and raw disclosure at large text', (
+        tester,
+      ) async {
+        _setNarrowSurface(tester);
+        tester.platformDispatcher.platformBrightnessTestValue =
+            themeMode == ThemeMode.dark ? Brightness.dark : Brightness.light;
+        tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        var retries = 0;
+        await tester.pumpWidget(
+          StorageRetry(
+            onRetry: () async {
+              retries++;
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _checkA11y(tester);
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+        expect(retries, 1);
+        unawaited(
+          saveCorruptRaw(
+            tester.element(find.text('Retry')),
+            'channels',
+            'sentinel',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('unencrypted API keys'), findsOneWidget);
+        expect(find.textContaining('sentinel'), findsNothing);
+        await _checkA11y(tester);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+      });
+
       testWidgets('channel list - empty', (tester) async {
         _setNarrowSurface(tester);
         SharedPreferences.setMockInitialValues({});
@@ -755,6 +794,44 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await _checkA11y(tester);
+      });
+
+      testWidgets('export disclosure at large text', (tester) async {
+        _setNarrowSurface(tester);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        SharedPreferences.setMockInitialValues({});
+
+        await tester.pumpWidget(
+          _wrap(
+            SettingsScreen(
+              settings: await _settings(),
+              channels: const [_channel, _otherChannel],
+              api: mockApi,
+              pinnedFieldsStorage: await _pinnedFieldsStorage(),
+              channelStorage: await _channelStorage(),
+              fieldSettingsStorage: await _fieldSettingsStorage(),
+              channelSnapshotStorage: await _channelSnapshotStorage(),
+              backupService: await _backupService(),
+              onImported: () {},
+            ),
+            themeMode,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.text('Export').hitTestable(),
+          100,
+          scrollable: find.byType(Scrollable),
+        );
+        await tester.tap(find.text('Export'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('unencrypted read API keys'),
+          findsOneWidget,
+        );
         await _checkA11y(tester);
       });
 

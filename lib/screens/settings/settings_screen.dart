@@ -465,7 +465,22 @@ class _ExportTile extends StatelessWidget {
         );
         if (mode == null || !context.mounted) return;
 
-        final json = await backupService.export(mode: mode);
+        final String json;
+        try {
+          json = await backupService.export(mode: mode);
+        } on BackupException catch (e) {
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                e.type == BackupErrorType.missingKey
+                    ? l10n.backupMissingKey
+                    : l10n.backupUnsafeUrl,
+              ),
+            ),
+          );
+          return;
+        }
         final bytes = Uint8List.fromList(utf8.encode(json));
         final infix = mode == BackupExportMode.withoutApiKeys ? '-no-keys' : '';
         final fileName =

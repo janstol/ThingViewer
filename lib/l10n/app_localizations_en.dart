@@ -461,14 +461,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupExportModeFullSubtitle =>
-      'Includes API keys for private channels. Store the file securely!';
+      'This JSON file contains unencrypted read API keys. Anyone with the file can use them to read your private channels. Store it securely.';
 
   @override
   String get backupExportModeNoKeys => 'Without API keys';
 
   @override
   String get backupExportModeNoKeysSubtitle =>
-      'Safe to share or attach to a bug report. Private channels will need their API key re-entered after importing.';
+      'Omits read API keys. Review names and server addresses before sharing. Private channels may need their keys re-entered.';
 
   @override
   String get backupExportAction => 'Export';
@@ -633,6 +633,29 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get errorTls =>
       'Secure connection failed. Check the server certificate and hostname.';
+
+  @override
+  String get storageUnavailable =>
+      'Could not open channel storage. Unlock your device and retry.';
+
+  @override
+  String get storageFailed => 'Could not save your changes. Please try again.';
+
+  @override
+  String get rollbackFailed =>
+      'Could not restore all previous data. Restart the app to retry recovery.';
+
+  @override
+  String get backupUnsafeUrl =>
+      'Remove credentials from saved server addresses before exporting. Check channels, pins, charts and the start channel.';
+
+  @override
+  String get backupMissingKey =>
+      'Re-enter missing read API keys or choose Without API keys.';
+
+  @override
+  String get rawWarning =>
+      'Damaged data may contain unencrypted API keys. Anyone with the file could read your private channels.';
 
   @override
   String get retry => 'Retry';

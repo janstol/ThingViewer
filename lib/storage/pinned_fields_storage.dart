@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/channel.dart';
 import '../models/pinned_field.dart';
+import 'checked_write.dart';
 import 'storage_recovery.dart';
 
 const _kPinnedFieldsKey = 'pinnedFields';
@@ -38,15 +39,15 @@ class PinnedFieldsStorage {
   /// call [reload] afterward.
   Future<void> restoreRawJson(String? rawJson) async {
     if (rawJson == null) {
-      await _prefs.remove(_kPinnedFieldsKey);
+      await _prefs.remove(_kPinnedFieldsKey).checked();
     } else {
-      await _prefs.setString(_kPinnedFieldsKey, rawJson);
+      await _prefs.setString(_kPinnedFieldsKey, rawJson).checked();
     }
   }
 
   Future<void> discardCorrupt() async {
     await clearQuarantine(_prefs, _kPinnedFieldsKey);
-    await _prefs.remove(_kPinnedFieldsKey);
+    await _prefs.remove(_kPinnedFieldsKey).checked();
     reload();
   }
 
@@ -97,10 +98,12 @@ class PinnedFieldsStorage {
     if (changed) await _persist();
   }
 
-  Future<void> _persist() => _prefs.setString(
-    _kPinnedFieldsKey,
-    jsonEncode(_pins.map((p) => p.toJson()).toList()),
-  );
+  Future<void> _persist() => _prefs
+      .setString(
+        _kPinnedFieldsKey,
+        jsonEncode(_pins.map((p) => p.toJson()).toList()),
+      )
+      .checked();
 
   List<dynamic> exportJson() => _pins.map((p) => p.toJson()).toList();
 

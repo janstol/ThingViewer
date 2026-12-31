@@ -263,7 +263,12 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen> {
     );
     if (updated == null || !mounted) return;
     final original = _channel;
-    await widget.onChannelEdited?.call(original, updated);
+    try {
+      await widget.onChannelEdited?.call(original, updated);
+    } on StateError {
+      // The list reports the failure and keeps the original channel.
+      return;
+    }
     if (!mounted) return;
     setState(() => _channel = updated);
     await _notifier.setChannel(updated);

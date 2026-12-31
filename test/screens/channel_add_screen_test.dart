@@ -58,6 +58,26 @@ void main() {
     mockApi = MockThingSpeakApi();
   });
 
+  testWidgets('editing the server clears the private key before validation', (
+    tester,
+  ) async {
+    final channel = _existing.copyWith(isPublic: false, apiKey: 'sentinel');
+    await tester.pumpWidget(
+      _wrap(ChannelAddScreen(api: mockApi, initialChannel: channel)),
+    );
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'https://other.invalid',
+    );
+    await tester.ensureVisible(find.text('Save'));
+    await _tapSave(tester);
+    expect(
+      find.text('API key is required for private channels'),
+      findsOneWidget,
+    );
+    verifyNever(mockApi.readChannel(any));
+  });
+
   testWidgets('private edits retain the key for retry and hide echoed URLs', (
     tester,
   ) async {

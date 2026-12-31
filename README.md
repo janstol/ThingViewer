@@ -47,6 +47,14 @@ For a local server, connect to its Wi-Fi network. Names such as `sensor.local` o
 
 The first local request, including a refresh of a saved channel or pin, may prompt for access. Choose **Allow**. If the request already failed, save again, refresh the channel or tap **Retry**. To restore access, enable ThingViewer under **Settings > Privacy & Security > Local Network** (on older versions, **Privacy > Local Network**). If it still fails, check Wi-Fi, DNS, the server and its port. Public ThingSpeak channels do not require access to your LAN.
 
+## Private channels and backups on iOS
+
+ThingViewer moves saved private read keys into the app's device-only Keychain on first launch after upgrading. Unlock the device and retry if storage is unavailable. On a new device, edit a private channel to re-enter its key or restore a full backup. Previously exported files and older device backups are unchanged.
+
+[Keychain items may survive uninstalling the app](https://developer.apple.com/forums/thread/36442). A fresh installation without the saved references cannot retrieve those keys. Delete private channels in ThingViewer before uninstalling to remove their keys.
+
+On all platforms, a full JSON backup contains unencrypted read keys. Anyone with the file can use those keys. Keep it private. If any private channel lacks a key, re-enter it before making a full backup or choose **Without API keys**. This option omits the keys but still includes channel names, server addresses and settings. Importing that file keeps a local key only for the same server address and channel ID. Remove embedded credentials from server addresses before exporting. Raw recovery files may also contain unencrypted credentials. A recovery file containing only Keychain references cannot restore the keys on its own.
+
 ## Installation
 
 Google Play is the recommended source and gets automatic updates.

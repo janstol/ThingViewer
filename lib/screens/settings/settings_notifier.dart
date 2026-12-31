@@ -171,7 +171,10 @@ class SettingsNotifier extends ChangeNotifier {
     }
   }
 
-  Future<void> setStartChannel(Channel? channel) async {
+  Future<void> setStartChannel(
+    Channel? channel, {
+    bool propagateFailure = false,
+  }) async {
     final previousId = _startChannelId;
     final previousServerUrl = _startChannelServerUrl;
     _startChannelId = channel?.id;
@@ -183,6 +186,7 @@ class SettingsNotifier extends ChangeNotifier {
       _startChannelId = previousId;
       _startChannelServerUrl = previousServerUrl;
       notifyListeners();
+      if (propagateFailure) rethrow;
     }
   }
 

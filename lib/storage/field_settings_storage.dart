@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/channel.dart';
 import '../models/field_chart_settings.dart';
+import 'checked_write.dart';
 import 'storage_recovery.dart';
 
 const _kFieldChartSettingsKey = 'fieldChartSettings';
@@ -36,15 +37,15 @@ class FieldSettingsStorage {
   /// call [reload] afterward.
   Future<void> restoreRawJson(String? rawJson) async {
     if (rawJson == null) {
-      await _prefs.remove(_kFieldChartSettingsKey);
+      await _prefs.remove(_kFieldChartSettingsKey).checked();
     } else {
-      await _prefs.setString(_kFieldChartSettingsKey, rawJson);
+      await _prefs.setString(_kFieldChartSettingsKey, rawJson).checked();
     }
   }
 
   Future<void> discardCorrupt() async {
     await clearQuarantine(_prefs, _kFieldChartSettingsKey);
-    await _prefs.remove(_kFieldChartSettingsKey);
+    await _prefs.remove(_kFieldChartSettingsKey).checked();
     reload();
   }
 
@@ -96,10 +97,12 @@ class FieldSettingsStorage {
     await _persist();
   }
 
-  Future<void> _persist() => _prefs.setString(
-    _kFieldChartSettingsKey,
-    jsonEncode(_settings.map((k, v) => MapEntry(k, v.toJson()))),
-  );
+  Future<void> _persist() => _prefs
+      .setString(
+        _kFieldChartSettingsKey,
+        jsonEncode(_settings.map((k, v) => MapEntry(k, v.toJson()))),
+      )
+      .checked();
 
   Map<String, dynamic> exportJson() =>
       _settings.map((k, v) => MapEntry(k, v.toJson()));

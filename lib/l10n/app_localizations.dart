@@ -842,7 +842,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupExportModeFullSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Includes API keys for private channels. Store the file securely!'**
+  /// **'This JSON file contains unencrypted read API keys. Anyone with the file can use them to read your private channels. Store it securely.'**
   String get backupExportModeFullSubtitle;
 
   /// No description provided for @backupExportModeNoKeys.
@@ -854,7 +854,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupExportModeNoKeysSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Safe to share or attach to a bug report. Private channels will need their API key re-entered after importing.'**
+  /// **'Omits read API keys. Review names and server addresses before sharing. Private channels may need their keys re-entered.'**
   String get backupExportModeNoKeysSubtitle;
 
   /// No description provided for @backupExportAction.
@@ -1132,6 +1132,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Secure connection failed. Check the server certificate and hostname.'**
   String get errorTls;
+
+  /// No description provided for @storageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open channel storage. Unlock your device and retry.'**
+  String get storageUnavailable;
+
+  /// No description provided for @storageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your changes. Please try again.'**
+  String get storageFailed;
+
+  /// No description provided for @rollbackFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not restore all previous data. Restart the app to retry recovery.'**
+  String get rollbackFailed;
+
+  /// No description provided for @backupUnsafeUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove credentials from saved server addresses before exporting. Check channels, pins, charts and the start channel.'**
+  String get backupUnsafeUrl;
+
+  /// No description provided for @backupMissingKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-enter missing read API keys or choose Without API keys.'**
+  String get backupMissingKey;
+
+  /// No description provided for @rawWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Damaged data may contain unencrypted API keys. Anyone with the file could read your private channels.'**
+  String get rawWarning;
 
   /// No description provided for @retry.
   ///

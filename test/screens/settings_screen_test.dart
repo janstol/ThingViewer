@@ -456,7 +456,7 @@ void main() {
       expect(find.text('Without API keys'), findsOneWidget);
       expect(
         find.text(
-          'Includes API keys for private channels. Store the file securely!',
+          'This JSON file contains unencrypted read API keys. Anyone with the file can use them to read your private channels. Store it securely.',
         ),
         findsOneWidget,
       );

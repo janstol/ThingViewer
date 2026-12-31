@@ -60,11 +60,17 @@ Future<bool> runBackupImport(
 
   try {
     await backupService.applyImport(contents, selection);
-  } on BackupException {
+  } on BackupException catch (e) {
     if (!context.mounted) return false;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(l10n.backupImportFailed)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          e.type == BackupErrorType.rollback
+              ? l10n.rollbackFailed
+              : l10n.backupImportFailed,
+        ),
+      ),
+    );
     return false;
   }
   if (!context.mounted) return true;
@@ -80,6 +86,12 @@ String _errorMessage(AppLocalizations l10n, BackupException e) {
       return l10n.backupErrorNotABackup;
     case BackupErrorType.newerVersion:
       return l10n.backupErrorNewerVersion;
+    case BackupErrorType.rollback:
+      return l10n.rollbackFailed;
+    case BackupErrorType.missingKey:
+      return l10n.backupMissingKey;
+    case BackupErrorType.unsafeUrl:
+      return l10n.backupUnsafeUrl;
     case BackupErrorType.malformed:
       return l10n.backupErrorMalformed;
   }

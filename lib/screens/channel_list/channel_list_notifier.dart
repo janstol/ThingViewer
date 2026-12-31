@@ -39,7 +39,10 @@ class ChannelListNotifier extends ChangeNotifier {
   List<Channel> _channels = [];
   StorageIssue? _issue;
 
-  ChannelListNotifier(this._storage) {
+  final void Function(Object error)? onFailure;
+  bool _disposed = false;
+
+  ChannelListNotifier(this._storage, {this.onFailure}) {
     _loadChannels();
   }
 
@@ -60,49 +63,95 @@ class ChannelListNotifier extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addChannel(Channel channel) async {
-    // Channel is already enriched by ChannelAddScreen before being passed here
-    _channels.add(channel);
-    await _storage.saveChannels(_channels);
-    _state = ChannelListLoaded(List.unmodifiable(_channels), issue: _issue);
-    notifyListeners();
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
-  Future<void> removeChannel(Channel channel) async {
-    _channels.removeWhere((c) => c == channel);
-    await _storage.saveChannels(_channels);
-    _state = ChannelListLoaded(List.unmodifiable(_channels), issue: _issue);
-    notifyListeners();
+  Future<bool> _save(
+    List<Channel> Function(List<Channel>) change, {
+    Set<String> dependentKeys = const {},
+    Future<void> Function()? write,
+    void Function()? reload,
+  }) async {
+    try {
+      await _storage.mutate(
+        change,
+        dependentKeys: dependentKeys,
+        write: write,
+        reload: reload,
+      );
+    } catch (error) {
+      if (!_disposed) onFailure?.call(error);
+      return false;
+    }
+    if (!_disposed) _loadChannels();
+    return true;
   }
 
-  Future<void> updateChannel(Channel channel) async {
-    final index = _channels.indexWhere((c) => c == channel);
-    if (index == -1) return;
-    _channels[index] = channel;
-    await _storage.saveChannels(_channels);
-    _state = ChannelListLoaded(List.unmodifiable(_channels), issue: _issue);
-    notifyListeners();
-  }
+  Future<bool> addChannel(Channel channel) =>
+      _save((rows) => rows..add(channel));
 
-  /// Replaces [original] with [updated], which may differ in identity
-  /// (id and/or serverUrl) — unlike [updateChannel], which assumes identity
-  /// never changes.
-  Future<void> replaceChannel(Channel original, Channel updated) async {
-    final index = _channels.indexWhere((c) => c == original);
-    if (index == -1) return;
-    _channels[index] = updated;
-    await _storage.saveChannels(_channels);
-    _state = ChannelListLoaded(List.unmodifiable(_channels), issue: _issue);
-    notifyListeners();
-  }
+  Future<bool> removeChannel(
+    Channel channel, {
+    Future<void> Function()? write,
+    void Function()? reload,
+  }) => _save(
+    (rows) => rows..remove(channel),
+    dependentKeys: {'channelSnapshots'},
+    write: write,
+    reload: reload,
+  );
 
-  /// `newIndex` is the target position *after* the item at `oldIndex` has
-  /// been removed, matching `ReorderableListView.onReorderItem`.
-  Future<void> reorderChannels(int oldIndex, int newIndex) async {
-    final channel = _channels.removeAt(oldIndex);
-    _channels.insert(newIndex, channel);
-    await _storage.saveChannels(_channels);
-    _state = ChannelListLoaded(List.unmodifiable(_channels), issue: _issue);
-    notifyListeners();
+  Future<bool> updateChannel(Channel channel) => _save((rows) {
+    final index = rows.indexOf(channel);
+    if (index >= 0) {
+      final current = rows[index];
+      if (current.isPublic == channel.isPublic &&
+          current.apiKey == channel.apiKey) {
+        rows[index] = channel;
+      }
+    }
+    return rows;
+  });
+
+  Future<bool> replaceChannel(
+    Channel original,
+    Channel updated, {
+    Future<void> Function()? write,
+    void Function()? reload,
+  }) => _save(
+    (rows) {
+      final index = rows.indexOf(original);
+      if (index < 0 ||
+          rows[index].apiKey != original.apiKey ||
+          rows[index].isPublic != original.isPublic) {
+        throw StateError('Stale channel edit');
+      }
+      rows[index] = updated;
+      return rows;
+    },
+    dependentKeys: const {
+      'channelSnapshots',
+      'fieldChartSettings',
+      'pinnedFields',
+      'startChannelId',
+      'startChannelServerUrl',
+    },
+    write: write,
+    reload: reload,
+  );
+
+  Future<bool> reorderChannels(int oldIndex, int newIndex) {
+    final channel = _channels[oldIndex];
+    return _save((rows) {
+      final index = rows.indexOf(channel);
+      if (index >= 0) {
+        final moved = rows.removeAt(index);
+        rows.insert(newIndex.clamp(0, rows.length), moved);
+      }
+      return rows;
+    });
   }
 }

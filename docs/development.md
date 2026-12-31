@@ -64,6 +64,14 @@ With Local Network disabled, the tester confirmed that a failed pin retained its
 
 Still open are the clean Release prompt sequence, HTTPS and certificate checks, single-label names, keyed requests and device logs, relaunch and physical iPad checks.
 
+#### Checking private channel storage
+
+Use disposable private channels and synthetic keys. Check that changing the server clears the form key before validation. After saving, force-quit and reopen the app, rotate the key, delete the channel and add it again. Test recovery from both export modes on an empty install and with a matching channel. Repeat with the same ID on a different server. Keep raw JSON, keys and request URLs out of reports.
+
+The iOS store stages and verifies new Keychain items before saving references. A protected rollback snapshot covers dependent preference writes. UserDefaults writes are asynchronous, so an abrupt interruption can still lose recent changes. Preserve a full backup securely if manual re-entry would be difficult.
+
+**THVR-5 verification, 2026-12-31.** On an iPhone 17 simulator with iOS 27.2, RunnerTests covered generic password creation, lookup, deletion, accessibility, separate Dev and production service names, error mapping and a 256 KiB recovery item. A seeded preferences upgrade removed the synthetic read key and retained the channel reference across cold starts. The unsigned Release build retained iOS 15 as its minimum. The signed ThingViewer Dev Profile build 0.15.1 (1501) installed and launched on an iPhone 16 Pro running iOS 27.3.1. Private reads, edits, relaunch, deletion, re-addition and both restore flows still need hands-on verification on the phone.
+
 ## Tests & analysis
 
 ```bash
