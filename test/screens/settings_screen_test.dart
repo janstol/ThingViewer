@@ -1,11 +1,8 @@
 import 'dart:convert';
 
-import 'package:cross_file/cross_file.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:thingviewer/backup/backup_service.dart';
 import 'package:thingviewer/l10n/app_localizations.dart';
@@ -20,6 +17,7 @@ import 'package:thingviewer/storage/settings_storage.dart';
 import 'package:thingviewer/theme.dart';
 
 import 'channel_detail_notifier_test.mocks.dart';
+import 'fake_file_picker.dart';
 
 const _channel = Channel(
   id: 1,
@@ -70,85 +68,6 @@ Future<FieldSettingsStorage> _fieldSettingsStorage() async {
 Future<ChannelSnapshotStorage> _channelSnapshotStorage() async {
   final prefs = await SharedPreferences.getInstance();
   return ChannelSnapshotStorage(prefs);
-}
-
-// PlatformFile is an abstract base class with no public constructor in
-// file_picker 12 — this holds the name and bytes the tests need.
-final class _FakePlatformFile extends PlatformFile {
-  _FakePlatformFile({required this.name, required Uint8List bytes})
-    : _bytes = bytes;
-
-  @override
-  final String name;
-  final Uint8List _bytes;
-
-  @override
-  Uri get uri => Uri.file(name);
-
-  @override
-  XFile get xFile => XFile.fromData(_bytes, name: name);
-
-  @override
-  Future<int> length() async => _bytes.length;
-
-  @override
-  int? lengthSync() => _bytes.length;
-
-  @override
-  Future<Uint8List> readAsBytes() async => _bytes;
-
-  @override
-  Stream<Uint8List> readAsByteStream() => Stream.value(_bytes);
-}
-
-// file_picker's static API delegates to FilePickerPlatform.instance, a
-// swappable federated-plugin singleton — this fake lets tests drive the
-// import/export flows without a real OS file dialog.
-class _FakeFilePickerPlatform extends FilePickerPlatform
-    with MockPlatformInterfaceMixin {
-  PlatformFile? pickResult;
-  Uri? savePath;
-  Object? error;
-  Uint8List? savedBytes;
-  String? savedFileName;
-
-  @override
-  Future<PlatformFile?> pickFile({
-    String? dialogTitle,
-    String? initialDirectory,
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
-    void Function(FilePickerStatus)? onFileLoading,
-    int compressionQuality = 0,
-    AndroidOptions androidOptions = const AndroidOptions(),
-    DarwinOptions darwinOptions = const DarwinOptions(),
-    WindowsOptions windowsOptions = const WindowsOptions(),
-    LinuxOptions linuxOptions = const LinuxOptions(),
-    WebOptions webOptions = const WebOptions(),
-  }) async {
-    if (error != null) throw error!;
-    return pickResult;
-  }
-
-  @override
-  Future<Uri?> saveFile({
-    required String fileName,
-    required Uint8List bytes,
-    required String mimeType,
-    String? dialogTitle,
-    String? initialDirectory,
-    List<String>? allowedExtensions,
-    Function(FilePickerStatus)? onFileSaving,
-    DarwinOptions darwinOptions = const DarwinOptions(),
-    WindowsOptions windowsOptions = const WindowsOptions(),
-    LinuxOptions linuxOptions = const LinuxOptions(),
-    WebOptions webOptions = const WebOptions(),
-  }) async {
-    if (error != null) throw error!;
-    savedBytes = bytes;
-    savedFileName = fileName;
-    return savePath;
-  }
 }
 
 Uint8List _backupBytes(List<Channel> channels) => Uint8List.fromList(
@@ -464,11 +383,10 @@ void main() {
   });
 
   group('Import/export with a faked file picker', () {
-    late _FakeFilePickerPlatform fakePicker;
+    late FakeFilePickerPlatform fakePicker;
 
     setUp(() {
-      fakePicker = _FakeFilePickerPlatform();
-      FilePickerPlatform.instance = fakePicker;
+      fakePicker = installFilePicker();
     });
 
     testWidgets(
@@ -483,7 +401,7 @@ void main() {
         final channelStorage = ChannelStorage(prefs);
         await channelStorage.saveChannels([_channel]);
         final settings = SettingsNotifier(SettingsStorage(prefs));
-        fakePicker.pickResult = _FakePlatformFile(
+        fakePicker.pickResult = FakePlatformFile(
           name: 'backup.json',
           bytes: _backupBytes([_otherChannel]),
         );
@@ -540,7 +458,7 @@ void main() {
         final channelStorage = ChannelStorage(prefs);
         await channelStorage.saveChannels([_channel]);
         final settings = SettingsNotifier(SettingsStorage(prefs));
-        fakePicker.pickResult = _FakePlatformFile(
+        fakePicker.pickResult = FakePlatformFile(
           name: 'backup.json',
           bytes: _backupBytes([_otherChannel]),
         );
@@ -604,7 +522,7 @@ void main() {
         isPublic: false,
         name: 'Keyless Channel',
       );
-      fakePicker.pickResult = _FakePlatformFile(
+      fakePicker.pickResult = FakePlatformFile(
         name: 'backup.json',
         bytes: _backupBytes([keylessPrivateChannel]),
       );
@@ -663,7 +581,7 @@ void main() {
           isPublic: false,
           name: 'Keyless Channel',
         );
-        fakePicker.pickResult = _FakePlatformFile(
+        fakePicker.pickResult = FakePlatformFile(
           name: 'backup.json',
           bytes: _backupBytes([keylessIncoming]),
         );
@@ -700,51 +618,77 @@ void main() {
       },
     );
 
-    testWidgets('a malformed backup file shows an error and no dialog', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(800, 1400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      SharedPreferences.setMockInitialValues({});
-      final settings = SettingsNotifier(
-        SettingsStorage(await SharedPreferences.getInstance()),
-      );
-      fakePicker.pickResult = _FakePlatformFile(
-        name: 'backup.json',
-        bytes: Uint8List.fromList(utf8.encode('not json')),
-      );
+    for (final (label, bytes, error) in [
+      ('cancelled picker', null, null),
+      ('invalid JSON', utf8.encode('not json'), null),
+      ('invalid UTF-8', Uint8List.fromList([0xff]), null),
+      (
+        'unavailable provider',
+        Uint8List(0),
+        PlatformException(code: 'unavailable'),
+      ),
+    ]) {
+      testWidgets('Import handles $label and allows retry', (tester) async {
+        tester.view.physicalSize = const Size(800, 1400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        SharedPreferences.setMockInitialValues({});
+        final settings = SettingsNotifier(
+          SettingsStorage(await SharedPreferences.getInstance()),
+        );
+        fakePicker.pickResult = bytes == null
+            ? null
+            : FakePlatformFile(
+                name: 'backup.json',
+                bytes: bytes,
+                readError: error,
+              );
 
-      await tester.pumpWidget(
-        _wrap(
-          SettingsScreen(
-            settings: settings,
-            channels: const [],
-            api: mockApi,
-            pinnedFieldsStorage: await _pinnedFieldsStorage(),
-            channelStorage: await _channelStorage(),
-            fieldSettingsStorage: await _fieldSettingsStorage(),
-            channelSnapshotStorage: await _channelSnapshotStorage(),
-            backupService: await _backupService(),
-            onImported: () {},
+        await tester.pumpWidget(
+          _wrap(
+            SettingsScreen(
+              settings: settings,
+              channels: const [],
+              api: mockApi,
+              pinnedFieldsStorage: await _pinnedFieldsStorage(),
+              channelStorage: await _channelStorage(),
+              fieldSettingsStorage: await _fieldSettingsStorage(),
+              channelSnapshotStorage: await _channelSnapshotStorage(),
+              backupService: await _backupService(),
+              onImported: () {},
+            ),
           ),
-        ),
-      );
-      await tester.scrollUntilVisible(
-        find.text('Import'),
-        100,
-        scrollable: find.byType(Scrollable),
-      );
-      await tester.tap(find.text('Import'));
-      await tester.pumpAndSettle();
+        );
+        await tester.scrollUntilVisible(
+          find.text('Import'),
+          100,
+          scrollable: find.byType(Scrollable),
+        );
+        final prefs = await SharedPreferences.getInstance();
+        await ChannelStorage(prefs).saveChannels([_channel]);
+        await tester.tap(find.text('Import'));
+        await tester.pumpAndSettle();
 
-      expect(
-        find.text('This backup file is corrupted or unreadable.'),
-        findsOneWidget,
-      );
-      expect(find.text('Import backup'), findsNothing);
-    });
+        expect(
+          find.byType(SnackBar),
+          bytes == null ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.text('This backup file is corrupted or unreadable.'),
+          bytes == null ? findsNothing : findsOneWidget,
+        );
+        expect(find.text('Import backup'), findsNothing);
+        expect(ChannelStorage(prefs).loadChannels(), [_channel]);
+        fakePicker.pickResult = FakePlatformFile(
+          name: 'valid.json',
+          bytes: _backupBytes([_otherChannel]),
+        );
+        await tester.tap(find.text('Import'));
+        await tester.pumpAndSettle();
+        expect(find.text('Import backup'), findsOneWidget);
+      });
+    }
 
     testWidgets('Export shows a success snackbar once a save path is chosen', (
       tester,

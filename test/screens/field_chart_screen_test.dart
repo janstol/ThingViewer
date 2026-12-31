@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:clock/clock.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +22,7 @@ import 'package:thingviewer/storage/pinned_fields_storage.dart';
 import 'package:thingviewer/storage/settings_storage.dart';
 import 'package:thingviewer/theme.dart';
 
+import 'fake_file_picker.dart';
 import 'field_chart_notifier_test.mocks.dart';
 
 const _channel = Channel(
@@ -1456,6 +1459,51 @@ void main() {
   });
 
   group('CSV export', () {
+    for (final outcome in SaveOutcome.values) {
+      testWidgets('Raw CSV export: ${outcome.name}', (tester) async {
+        final picker = installFilePicker(outcome: outcome);
+        await tester.pumpWidget(
+          _wrap(
+            FieldChartScreen(
+              channel: _channel,
+              field: _field,
+              api: mockApi,
+              settings: await _settings(),
+              fieldSettingsStorage: await _fieldSettingsStorage(),
+              pinnedFieldsStorage: await _pinnedFieldsStorage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.table_rows));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.download_outlined));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Export'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('CSV saved'),
+          outcome == SaveOutcome.saved ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text("Couldn't open the file picker."),
+          outcome == SaveOutcome.failed ? findsOneWidget : findsNothing,
+        );
+        if (outcome == SaveOutcome.failed) return;
+        expect(picker.savedMimeType, 'text/csv');
+        expect(
+          picker.savedFileName,
+          matches(r'^thingviewer-1-field1-\d{4}-\d{2}-\d{2}\.csv$'),
+        );
+        final rows = [
+          'timestamp,value',
+          for (final v in _field.values)
+            '${v.createdAt.toUtc().toIso8601String()},${v.value}',
+        ];
+        expect(utf8.decode(picker.savedBytes!), '${rows.join("\r\n")}\r\n');
+      });
+    }
+
     testWidgets('download button is absent in chart view', (tester) async {
       await tester.pumpWidget(
         _wrap(

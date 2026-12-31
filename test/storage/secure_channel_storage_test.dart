@@ -260,6 +260,36 @@ void main() {
   );
 
   test(
+    'Android backup restores private channels and settings on iOS',
+    () async {
+      final android = ChannelStorage(prefs);
+      await android.saveChannels([first, second]);
+      await SettingsStorage(prefs).saveDateFormat('yyyy-MM-dd');
+      final file = await backup(android).export();
+      await prefs.clear();
+
+      final ios = await open();
+      final service = backup(ios);
+      final contents = service.parse(file);
+      await service.applyImport(
+        contents,
+        ImportSelection(
+          channels: contents.channels!.toSet(),
+          fieldChartSettingsKeys: {},
+          pinnedFields: {},
+          settingKeys: {BackupSettingKey.dateFormat},
+        ),
+      );
+
+      final restored = (await open()).loadChannels();
+      expect(restored, [first, second]);
+      expect(restored.map((c) => c.apiKey), [first.apiKey, second.apiKey]);
+      expect(SettingsStorage(prefs).dateFormat, 'yyyy-MM-dd');
+      clean();
+    },
+  );
+
+  test(
     'keyless merge ignores references and matches only the exact identity',
     () async {
       final storage = await open();

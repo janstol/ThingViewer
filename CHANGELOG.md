@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Tapping a pin that failed to refresh opens its channel so you can see the error and retry.
 - Secure connection failures now suggest checking the certificate and hostname. Requests with an API key or credentials in the server URL hide server error details that could expose those credentials.
 
+### Fixed
+
+- Backup import now shows an error and lets you retry if the selected file becomes unavailable or contains invalid UTF-8.
+
 ## [0.15.1] - 2026-11-21
 
 ### Fixed

@@ -32,11 +32,20 @@ Future<bool> runBackupImport(
   }
   if (file == null || !context.mounted) return false;
   final fileName = file.name;
-  final bytes = await file.readAsBytes();
+  final String json;
+  try {
+    json = utf8.decode(await file.readAsBytes());
+  } on Exception {
+    if (!context.mounted) return false;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.backupErrorMalformed)));
+    return false;
+  }
 
   final BackupContents contents;
   try {
-    contents = backupService.parse(utf8.decode(bytes));
+    contents = backupService.parse(json);
   } on BackupException catch (e) {
     if (!context.mounted) return false;
     ScaffoldMessenger.of(
