@@ -56,7 +56,13 @@ Use a disposable signed Release installation on a physical iPhone with a clean p
 5. Check trusted HTTPS by hostname and by LAN IP with a matching certificate, single-label and .local names, a custom port and path prefix, and keyless HTTP by name and IP. Check actual readings and chart values. Compare a bad certificate, unreachable host and wrong key. Only a credential error should set the authentication badge.
 6. Inspect UI and device logs for a synthetic key and its encoded forms. Never copy secrets, URLs containing keys, headers or response bodies into reports. Record device, OS, SDK, build mode, prompt timing, expected and actual outcomes and gaps. For transport diagnostics record only exception type and numeric OS code. Repeat on iPad when available.
 
-**THVR-4 verification.** Flutter 3.50.0 on macOS passed HTTP loopback reads through a custom port and path using `ThingSpeakApi(http.Client())`. Unsigned iOS builds retained the purpose string, minimum iOS 15 and both expected app identities. Only Debug and Profile had the Flutter VM Bonjour entry. No build had an ATS exception. A Debug run on the iPad (A16) simulator with iPadOS 27.2 showed the recovery message in the split view after a failed localhost request. The physical-device sequence and transport matrix above remain unverified.
+**THVR-4 verification.** Flutter 3.50.0 on macOS passed HTTP loopback reads through a custom port and path using `ThingSpeakApi(http.Client())`. Unsigned iOS builds retained the purpose string, minimum iOS 15 and both expected app identities. Only Debug and Profile had the Flutter VM Bonjour entry. No build had an ATS exception. A Debug run on the iPad (A16) simulator with iPadOS 27.2 showed the recovery message in the split view after a failed localhost request.
+
+On 2026-12-31, the tester reached a keyless HTTP channel on a Mac by LAN IPv4 address from an iPhone. After installing the ThingViewer Dev Profile build from `b374d7e`, the tester confirmed that the cached refresh banner gave recovery instructions with Local Network disabled, refresh worked after restoring access, and the Mac's `.local` hostname resolved.
+
+With Local Network disabled, the tester confirmed that a failed pin retained its last reading and opened channel detail with recovery instructions. The Last hour chart showed Retry and loaded after access was restored. Public ThingSpeak channel 9 still loaded readings and charts while LAN access was disabled.
+
+Still open are the clean Release prompt sequence, HTTPS and certificate checks, single-label names, keyed requests and device logs, relaunch and physical iPad checks.
 
 ## Tests & analysis
 
