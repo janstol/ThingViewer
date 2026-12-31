@@ -56,6 +56,57 @@ void main() {
     },
   );
 
+  test('duplicate keys stay scoped to the exact private channel', () async {
+    final missing = _channel.copyWith(isPublic: false, apiKey: '');
+    final keyed = missing.copyWith(apiKey: 'fixture');
+    final otherServer = missing.copyWith(serverUrl: 'https://other.invalid');
+    final otherId = missing.copyWith(id: 2);
+    SharedPreferences.setMockInitialValues({
+      'channels': Channel.listToJson([
+        otherServer,
+        otherId,
+        missing,
+        keyed,
+        missing,
+        keyed,
+      ]),
+    });
+    final storage = ChannelStorage(await SharedPreferences.getInstance());
+
+    final rows = storage.loadChannels();
+    expect(rows, [otherServer, otherId, missing]);
+    expect(rows.map((c) => c.apiKey), ['', '', 'fixture']);
+    expect(storage.issue, isNull);
+  });
+
+  test('conflicting private keys remain recoverable after a write', () async {
+    final first = _channel.copyWith(isPublic: false, apiKey: 'first');
+    final raw = Channel.listToJson([first, first.copyWith(apiKey: 'second')]);
+    SharedPreferences.setMockInitialValues({'channels': raw});
+    final prefs = await SharedPreferences.getInstance();
+    final storage = ChannelStorage(prefs);
+
+    await storage.mutate((rows) => rows..add(_channel.copyWith(id: 2)));
+    final reopened = ChannelStorage(prefs);
+    expect(reopened.loadChannels().first.apiKey, 'first');
+    expect(reopened.issue?.skipped, 1);
+    expect(reopened.corruptRaw, raw);
+  });
+
+  test('a public row never inherits a private duplicate key', () async {
+    final raw = Channel.listToJson([
+      _channel,
+      _channel.copyWith(isPublic: false, apiKey: 'fixture'),
+    ]);
+    SharedPreferences.setMockInitialValues({'channels': raw});
+    final storage = ChannelStorage(await SharedPreferences.getInstance());
+
+    final row = storage.loadChannels().single;
+    expect(row.isPublic, isTrue);
+    expect(row.apiKey, isNull);
+    expect(storage.corruptRaw, raw);
+  });
+
   group('a corrupt blob', () {
     test('yields an empty list and reports a total issue', () async {
       SharedPreferences.setMockInitialValues({'channels': 'not json'});

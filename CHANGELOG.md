@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- On Android, saving a channel no longer drops a private read key stored on a later duplicate of the same channel.
 - Backup import now shows an error and lets you retry if the selected file becomes unavailable or contains invalid UTF-8.
 
 ## [0.15.1] - 2026-11-21

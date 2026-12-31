@@ -58,8 +58,35 @@ class ChannelStorage {
     if (_store != null) return LoadOutcome(List.of(_committed), _issue);
     final outcome = decodeStoredList(_prefs, _channels, Channel.fromJson);
     _issue = outcome.issue;
-    // Legacy lists can repeat an identity. Keep the first row in saved order.
-    return LoadOutcome(outcome.value.toSet().toList(), _issue);
+    // Channel equality uses only server URL and ID. Keep the first row's order and settings, but recover a missing private key before the next write.
+    final channels = <Channel, Channel>{};
+    var conflicts = 0;
+    for (final channel in outcome.value) {
+      final first = channels[channel];
+      if (first == null) {
+        channels[channel] = channel;
+        continue;
+      }
+      if (channel.isPublic || (channel.apiKey?.isEmpty ?? true)) continue;
+      if (!first.isPublic && (first.apiKey?.isEmpty ?? true)) {
+        channels[channel] = first.copyWith(
+          apiKey: channel.apiKey,
+          authError: false,
+        );
+      } else if (first.isPublic || first.apiKey != channel.apiKey) {
+        conflicts++;
+      }
+    }
+    if (conflicts > 0 && _issue == null) {
+      final issue = StorageIssue(
+        key: _channels,
+        skipped: conflicts,
+        total: false,
+      );
+      quarantine(_prefs, _channels, rawJson!, issue);
+      _issue = issue;
+    }
+    return LoadOutcome(channels.values.toList(), _issue);
   }
 
   Future<String> _stage(Map<String, dynamic> payload) async {

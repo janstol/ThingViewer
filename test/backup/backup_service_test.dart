@@ -84,6 +84,44 @@ void main() {
 
   group('export → parse → planImport/applyImport round trip', () {
     test(
+      'a later private duplicate supplies the missing key before and after an unrelated edit',
+      () async {
+        final raw = Channel.listToJson([
+          _keylessChannel.copyWith(name: 'First', authError: true),
+          _otherChannel,
+          _channel,
+        ]);
+        SharedPreferences.setMockInitialValues({'channels': raw});
+        final prefs = await SharedPreferences.getInstance();
+        final storage = ChannelStorage(prefs);
+        final service = await _service();
+
+        expect(
+          service.parse(await service.export()).channels!.first.apiKey,
+          _channel.apiKey,
+        );
+        expect(storage.rawJson, raw);
+        await storage.mutate(
+          (rows) => rows..[1] = _otherChannel.copyWith(name: 'Edited'),
+        );
+
+        final saved = Channel.listFromJson(storage.rawJson!);
+        expect(saved.map((c) => c.name), ['First', 'Edited']);
+        expect(saved.first.apiKey, _channel.apiKey);
+        expect(saved.first.authError, isFalse);
+        expect(storage.issue, isNull);
+        expect(
+          service.parse(await service.export()).channels!.first.apiKey,
+          _channel.apiKey,
+        );
+        expect(
+          await service.export(mode: BackupExportMode.withoutApiKeys),
+          isNot(contains(_channel.apiKey!)),
+        );
+      },
+    );
+
+    test(
       'preserves channels, settings, field chart settings, and pinned fields',
       () async {
         SharedPreferences.setMockInitialValues({});
