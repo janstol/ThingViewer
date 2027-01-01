@@ -30,7 +30,7 @@ Future<bool> runBackupImport(
     ).showSnackBar(SnackBar(content: Text(l10n.backupErrorFilePicker)));
     return false;
   }
-  if (file == null || !context.mounted) return false;
+  if (file == null) return false;
   final fileName = file.name;
   final String json;
   try {
@@ -41,6 +41,8 @@ Future<bool> runBackupImport(
       context,
     ).showSnackBar(SnackBar(content: Text(l10n.backupErrorMalformed)));
     return false;
+  } finally {
+    await _clearPickedCopy();
   }
 
   final BackupContents contents;
@@ -103,5 +105,14 @@ String _errorMessage(AppLocalizations l10n, BackupException e) {
       return l10n.backupUnsafeUrl;
     case BackupErrorType.malformed:
       return l10n.backupErrorMalformed;
+  }
+}
+
+/// The mobile pickers leave a copy of the picked file in the app's temporary folder, and a full backup holds API keys in plain text.
+Future<void> _clearPickedCopy() async {
+  try {
+    await FilePicker.clearTemporaryFiles();
+  } on Exception {
+    // The import can go on. The next one tries again.
   }
 }

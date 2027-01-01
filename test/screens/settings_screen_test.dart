@@ -680,13 +680,17 @@ void main() {
         );
         expect(find.text('Import backup'), findsNothing);
         expect(ChannelStorage(prefs).loadChannels(), [_channel]);
+        final cleared = bytes == null ? 0 : 1;
+        expect(fakePicker.clearCount, cleared);
         fakePicker.pickResult = FakePlatformFile(
           name: 'valid.json',
           bytes: _backupBytes([_otherChannel]),
         );
+        fakePicker.clearError = PlatformException(code: 'unavailable');
         await tester.tap(find.text('Import'));
         await tester.pumpAndSettle();
         expect(find.text('Import backup'), findsOneWidget);
+        expect(fakePicker.clearCount, cleared + 1);
       });
     }
 

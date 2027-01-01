@@ -29,6 +29,7 @@ final class FakePlatformFile extends PlatformFile {
   final String name;
   final Uint8List _bytes;
   final Exception? readError;
+  bool cleared = false;
 
   @override
   Uri get uri => Uri.file(name);
@@ -44,6 +45,7 @@ final class FakePlatformFile extends PlatformFile {
 
   @override
   Future<Uint8List> readAsBytes() async {
+    if (cleared) throw const FormatException('Temporary copy is gone');
     if (readError case final error?) throw error;
     return _bytes;
   }
@@ -60,6 +62,15 @@ class FakeFilePickerPlatform extends FilePickerPlatform
   Uint8List? savedBytes;
   String? savedFileName;
   String? savedMimeType;
+  int clearCount = 0;
+  Object? clearError;
+
+  @override
+  Future<void> clearTemporaryFiles() async {
+    clearCount++;
+    if (pickResult case final FakePlatformFile file) file.cleared = true;
+    if (clearError != null) throw clearError!;
+  }
 
   @override
   Future<PlatformFile?> pickFile({

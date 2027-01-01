@@ -19,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - On Android, saving a channel no longer drops a private read key stored on a later duplicate of the same channel.
 - Backup import now shows an error and lets you retry if the selected file becomes unavailable or contains invalid UTF-8.
+- Importing a backup no longer leaves a copy of the file, which can contain read API keys, in the app's temporary folder.
 - Tapping outside the fields or dragging the channel form now closes the keyboard. On iPhone the number pad has no Done key, so it could not be closed.
 - Zoomed charts no longer draw over the axis labels and the screen edge. Values past a manual Y-axis min or max stay inside the chart.
 - With large text on a small screen in landscape, the chart and table now scroll instead of overflowing or showing no rows.
