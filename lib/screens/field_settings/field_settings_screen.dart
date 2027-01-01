@@ -11,6 +11,9 @@ import '../../widgets/content_width.dart';
 
 const _unset = Object();
 
+/// The default vertical inset of 24 hides the text field at large text sizes on a small phone in landscape.
+const _inputDialogInsets = EdgeInsets.symmetric(horizontal: 40, vertical: 8);
+
 class FieldSettingsScreen extends StatefulWidget {
   final Channel channel;
   final Field field;
@@ -319,6 +322,9 @@ class _TextTile extends StatelessWidget {
           final result = await showDialog<String>(
             context: context,
             builder: (context) => AlertDialog(
+              // Landscape with the keyboard up leaves less height than the dialog needs.
+              scrollable: true,
+              insetPadding: _inputDialogInsets,
               title: Text(title),
               content: TextField(controller: controller, autofocus: true),
               actions: [
@@ -372,6 +378,9 @@ class _NumberTile extends StatelessWidget {
           final result = await showDialog<String>(
             context: context,
             builder: (context) => AlertDialog(
+              // Landscape with the keyboard up leaves less height than the dialog needs.
+              scrollable: true,
+              insetPadding: _inputDialogInsets,
               title: Text(title),
               content: TextField(
                 controller: controller,

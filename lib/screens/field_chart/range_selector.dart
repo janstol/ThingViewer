@@ -49,11 +49,13 @@ class RangeSelector extends StatelessWidget {
                       ButtonSegment(
                         value: preset,
                         tooltip: rangePresetLabel(l10n, preset),
-                        label: Text(
-                          rangePresetShortLabel(l10n, preset),
-                          semanticsLabel: rangePresetLabel(l10n, preset),
-                          maxLines: 1,
-                          softWrap: false,
+                        // The tooltip already names the segment. A semantics label here makes VoiceOver read the name twice.
+                        label: ExcludeSemantics(
+                          child: Text(
+                            rangePresetShortLabel(l10n, preset),
+                            maxLines: 1,
+                            softWrap: false,
+                          ),
                         ),
                       ),
                   ],

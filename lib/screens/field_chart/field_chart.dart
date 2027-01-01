@@ -1,4 +1,4 @@
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,10 +8,12 @@ import '../../models/field.dart';
 import '../../models/field_chart_settings.dart';
 import '../../models/field_stats.dart';
 import '../../theme.dart';
+import '../../widgets/scale_with_text.dart';
 import '../settings/settings_notifier.dart';
 import 'time_axis.dart';
 
 const _tooltipDateFontSize = 11.0;
+const _axisFontSize = 10.0;
 
 /// Fixed padding applied around a lone data point so the chart doesn't get
 /// a zero-width x-range (minX == maxX).
@@ -221,7 +223,7 @@ class _FieldChartState extends State<FieldChart> {
   /// enlarged axis label text doesn't clip against a gutter sized for the
   /// default scale.
   double _scaledReservedSize(double base) =>
-      MediaQuery.textScalerOf(context).scale(base);
+      scaleWithText(context, base, fontSize: _axisFontSize);
 
   /// How many rotated time labels fit along the x-axis without crowding.
   int get _maxTimeLabels {
@@ -266,7 +268,7 @@ class _FieldChartState extends State<FieldChart> {
         meta: meta,
         child: Text(
           _valueText(value, chartSettings),
-          style: const TextStyle(fontSize: 10),
+          style: const TextStyle(fontSize: _axisFontSize),
         ),
       ),
     ),
@@ -392,6 +394,10 @@ class _FieldChartState extends State<FieldChart> {
     // coincident dashed lines with overlapping labels — collapse to one.
     final skipMin = stats.min == stats.max && chartSettings.markMax;
 
+    // The labels normally sit outside the lines, in the margin that clipping cuts off.
+    final inside =
+        chartSettings.type != ChartType.column && _clipsSeries(chartSettings);
+
     return ExtraLinesData(
       horizontalLines: [
         if (chartSettings.markMax)
@@ -402,7 +408,7 @@ class _FieldChartState extends State<FieldChart> {
             dashArray: const [4, 4],
             label: HorizontalLineLabel(
               show: true,
-              alignment: Alignment.topRight,
+              alignment: inside ? Alignment.bottomRight : Alignment.topRight,
               style: style,
               labelResolver: (_) =>
                   '${l10n.fieldChartStatMax} ${text(stats.max)}',
@@ -416,7 +422,7 @@ class _FieldChartState extends State<FieldChart> {
             dashArray: const [4, 4],
             label: HorizontalLineLabel(
               show: true,
-              alignment: Alignment.bottomRight,
+              alignment: inside ? Alignment.topRight : Alignment.bottomRight,
               style: style,
               labelResolver: (_) =>
                   '${l10n.fieldChartStatMin} ${text(stats.min)}',
@@ -475,6 +481,12 @@ class _FieldChartState extends State<FieldChart> {
     return false;
   }
 
+  bool _clipsSeries(FieldChartSettings chartSettings) =>
+      _minX > _fullMinX ||
+      _maxX < _fullMaxX ||
+      chartSettings.yMin != null ||
+      chartSettings.yMax != null;
+
   Widget _buildLineChart(
     ColorScheme colorScheme,
     BrandColors brand,
@@ -504,6 +516,10 @@ class _FieldChartState extends State<FieldChart> {
         minY: minY,
         maxY: maxY,
         baselineX: xBaseline,
+        // Without clipping the line runs over the axis labels when zoomed in and over the stats when it passes a manual Y bound. Otherwise left off, so a marker dot on the first or last reading stays whole. All four sides, because clipping only some still let the line through on iOS.
+        clipData: _clipsSeries(chartSettings)
+            ? const FlClipData.all()
+            : const FlClipData.none(),
         extraLinesData: _markerLines(colorScheme, brand, chartSettings),
         lineBarsData: [
           LineChartBarData(
@@ -556,7 +572,7 @@ class _FieldChartState extends State<FieldChart> {
                   angle: -0.6,
                   child: Text(
                     _timeAxisText(dt, xInterval),
-                    style: const TextStyle(fontSize: 10),
+                    style: const TextStyle(fontSize: _axisFontSize),
                   ),
                 );
               },
@@ -650,6 +666,11 @@ class _FieldChartState extends State<FieldChart> {
     int labelStep,
   ) {
     final (minY, maxY) = _effectiveYBounds(chartSettings);
+    // Not num.clamp, which throws when a manual min is above the automatic max.
+    double clampY(double value) => min(
+      max(value, minY ?? double.negativeInfinity),
+      maxY ?? double.infinity,
+    );
     final barSpan = bars.length < 2
         ? Duration.zero
         : bars.last.createdAt.difference(bars.first.createdAt);
@@ -677,8 +698,10 @@ class _FieldChartState extends State<FieldChart> {
             BarChartGroupData(
               x: i,
               barRods: [
+                // BarChart can't clip, so a bar past a manual Y bound would run over the stats or the axis labels.
                 BarChartRodData(
-                  toY: bars[i].value,
+                  fromY: clampY(0),
+                  toY: clampY(bars[i].value),
                   color: color,
                   width: barWidth,
                 ),
@@ -704,7 +727,7 @@ class _FieldChartState extends State<FieldChart> {
                   angle: -0.6,
                   child: Text(
                     _timeAxisText(bars[index].createdAt, barLabelInterval),
-                    style: const TextStyle(fontSize: 10),
+                    style: const TextStyle(fontSize: _axisFontSize),
                   ),
                 );
               },
@@ -728,7 +751,7 @@ class _FieldChartState extends State<FieldChart> {
             getTooltipItem: (group, groupIndex, rod, rodIndex) {
               if (groupIndex < 0 || groupIndex >= bars.length) return null;
               return BarTooltipItem(
-                '${_valueText(rod.toY, chartSettings)}\n',
+                '${_valueText(bars[groupIndex].value, chartSettings)}\n',
                 TextStyle(
                   color: colorScheme.onInverseSurface,
                   fontWeight: FontWeight.bold,

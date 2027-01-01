@@ -98,7 +98,7 @@ class _PinnedRow extends StatelessWidget {
           color: Theme.of(context).colorScheme.error,
         );
         trailing = Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             ValuePulse(
@@ -117,7 +117,7 @@ class _PinnedRow extends StatelessWidget {
         final value = snapshot?.value;
         final valueAt = snapshot?.valueAt;
         trailing = Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             ValuePulse(
@@ -137,7 +137,8 @@ class _PinnedRow extends StatelessWidget {
       child: ListTile(
         title: Text(_displayLabel(snapshot?.label, entry.pin.fieldId)),
         subtitle: Text(entry.channel.displayName),
-        trailing: trailing,
+        // ListTile caps the trailing height, which large text overflows.
+        trailing: FittedBox(fit: BoxFit.scaleDown, child: trailing),
         onTap: onTap,
       ),
     );

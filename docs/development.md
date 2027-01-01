@@ -56,7 +56,7 @@ Use a disposable signed Release installation on a physical iPhone with a clean p
 5. Check trusted HTTPS by hostname and by LAN IP with a matching certificate, single-label and .local names, a custom port and path prefix, and keyless HTTP by name and IP. Check actual readings and chart values. Compare a bad certificate, unreachable host and wrong key. Only a credential error should set the authentication badge.
 6. Inspect UI and device logs for a synthetic key and its encoded forms. Never copy secrets, URLs containing keys, headers or response bodies into reports. Record device, OS, SDK, build mode, prompt timing, expected and actual outcomes and gaps. For transport diagnostics record only exception type and numeric OS code. Repeat on iPad when available.
 
-**THVR-4 verification.** Flutter 3.50.0 on macOS passed HTTP loopback reads through a custom port and path using `ThingSpeakApi(http.Client())`. Unsigned iOS builds retained the purpose string, minimum iOS 15 and both expected app identities. Only Debug and Profile had the Flutter VM Bonjour entry. No build had an ATS exception. A Debug run on the iPad (A16) simulator with iPadOS 27.2 showed the recovery message in the split view after a failed localhost request.
+**Verification.** Flutter 3.50.0 on macOS passed HTTP loopback reads through a custom port and path using `ThingSpeakApi(http.Client())`. Unsigned iOS builds retained the purpose string, minimum iOS 15 and both expected app identities. Only Debug and Profile had the Flutter VM Bonjour entry. No build had an ATS exception. A Debug run on the iPad (A16) simulator with iPadOS 27.2 showed the recovery message in the split view after a failed localhost request.
 
 On 2026-12-31, the tester reached a keyless HTTP channel on a Mac by LAN IPv4 address from an iPhone. After installing the ThingViewer Dev Profile build from `b374d7e`, the tester confirmed that the cached refresh banner gave recovery instructions with Local Network disabled, refresh worked after restoring access, and the Mac's `.local` hostname resolved.
 
@@ -70,7 +70,32 @@ Use disposable private channels and synthetic keys. Check that changing the serv
 
 The iOS store stages and verifies new Keychain items before saving references. A protected rollback snapshot covers dependent preference writes. UserDefaults writes are asynchronous, so an abrupt interruption can still lose recent changes. Preserve a full backup securely if manual re-entry would be difficult.
 
-**THVR-5 verification, 2026-12-31.** On an iPhone 17 simulator with iOS 27.2, RunnerTests covered generic password creation, lookup, deletion, accessibility, separate Dev and production service names, error mapping and a 256 KiB recovery item. A seeded preferences upgrade removed the synthetic read key and retained the channel reference across cold starts. The unsigned Release build retained iOS 15 as its minimum. The signed ThingViewer Dev Profile build 0.15.1 (1501) installed and launched on an iPhone 16 Pro running iOS 27.3.1. Private reads, edits, relaunch, deletion, re-addition and both restore flows still need hands-on verification on the phone.
+**Verification, 2026-12-31.** On an iPhone 17 simulator with iOS 27.2, RunnerTests covered generic password creation, lookup, deletion, accessibility, separate Dev and production service names, error mapping and a 256 KiB recovery item. A seeded preferences upgrade removed the synthetic read key and retained the channel reference across cold starts. The unsigned Release build retained iOS 15 as its minimum. The signed ThingViewer Dev Profile build 0.15.1 (1501) installed and launched on an iPhone 16 Pro running iOS 27.3.1. Private reads, edits, relaunch, deletion, re-addition and both restore flows still need hands-on verification on the phone.
+
+#### Checking iPhone navigation, charts and accessibility
+
+Use a small and a large simulator, for example an iPhone SE (3rd generation) and a Pro Max, then repeat on a physical phone. `xcrun simctl ui <simulator-id> content_size accessibility-extra-large` and `xcrun simctl ui <simulator-id> appearance dark` switch the text size and theme. Simulators cannot run VoiceOver.
+
+**Verification, 2027-01-01.** Debug builds based on `bf84975` with Flutter 3.50.0 and Xcode 27.3, driven with XCUITest touch events against public channel 9. Devices were simulators with iOS 27.2: iPhone SE (3rd generation), 375 x 667, and iPhone 18 Pro Max, 440 x 956.
+
+| Scenario | Result on both sizes |
+|---|---|
+| Completed and cancelled edge swipe from the chart, back button | Passed, one route at a time. Repeated after a pinch |
+| Portrait and landscape safe areas: list, detail, chart, table, pager, filter sheet | Passed |
+| Channel form with the software keyboard | Fixed: the number pad could not be closed. Validation, saving a public channel and cancelling an edit passed |
+| Chart title and Y-axis dialogs, decimal and negative input, cancel | Fixed: they overflowed on the SE in landscape |
+| Presets, custom From and To, cancel at the date and time steps, apply | Passed |
+| Line and column pinch, range change refit, line tooltip | Fixed: a zoomed line ran over the axis labels and to the screen edge, and values past a manual Y max ran over the stats |
+| Website and Settings links handing off to Safari and returning, background and resume on a custom range | Passed. Page loading in Safari was not checked |
+| Cold launch | Saved channel and pin were kept |
+| Dark mode at accessibility extra large text | Fixed: chart and table in landscape, clipped values, pinned row overflow, truncated form errors |
+| Accessibility tree | Fixed: range names were announced twice. Other labels, the chart summary, statistics and table rows were present |
+
+`test/screens/phone_layout_test.dart` and the iOS cases in `test/a11y_test.dart` cover the fixes, with pixel checks for the chart bounds.
+
+The shared changes were also checked on an Android 15 emulator with three-button navigation, at the default text size and at 2x on a 360 x 640 window, in both orientations. Pinch, range change, table paging, the channel form keyboard, the custom range sheet and the title dialog passed. Android 14 and later scale large sizes less than small text, which had left the landscape table without rows and wrapped the axis labels. Both are fixed. When the chart screen is too tall to fit, a pinch that also moves vertically scrolls it. TalkBack was not run, only the labels and selected state it reads were inspected.
+
+Still open on a physical iPhone: everything above by hand, VoiceOver focus order and return, validation announcements, row actions, and two-finger pan. Also untested on simulators: saving a private channel and column tooltips by touch.
 
 ## Tests & analysis
 

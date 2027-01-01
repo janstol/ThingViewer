@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:clock/clock.dart';
 import 'package:file_picker/file_picker.dart';
@@ -19,6 +20,7 @@ import '../../models/range_preset.dart';
 import '../../storage/field_settings_storage.dart';
 import '../../storage/pinned_fields_storage.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/scale_with_text.dart';
 import '../field_settings/field_settings_screen.dart';
 import '../settings/settings_notifier.dart';
 import 'field_chart.dart';
@@ -27,6 +29,9 @@ import 'field_table.dart';
 import 'filter_sheet.dart';
 import 'range_selector.dart';
 import '../../widgets/content_width.dart';
+
+/// Least height for the chart or table at the default text size. It grows with the text. When the window leaves less than this, as on a small phone in landscape with large text, the whole body scrolls instead.
+const _minContentHeight = 100.0;
 
 class FieldChartScreen extends StatefulWidget {
   final Channel channel;
@@ -271,20 +276,81 @@ class _FieldChartScreenState extends State<FieldChartScreen> {
         top: false,
         child: ListenableBuilder(
           listenable: _notifier,
-          builder: (context, _) => Column(
-            children: [
-              RangeSelector(
-                range: _notifier.range,
-                activePreset: _notifier.activePreset,
-                settings: widget.settings,
-                onPreset: _applyPreset,
-                onCustom: () => _showFilterSheet(context),
+          builder: (context, _) => CustomScrollView(
+            // The table's list and scrollbar use the primary controller.
+            primary: false,
+            slivers: [
+              SliverToBoxAdapter(
+                child: RangeSelector(
+                  range: _notifier.range,
+                  activePreset: _notifier.activePreset,
+                  settings: widget.settings,
+                  onPreset: _applyPreset,
+                  onCustom: () => _showFilterSheet(context),
+                ),
               ),
-              Expanded(child: _buildBody(context, l10n, chartTitle)),
+              SliverToBoxAdapter(child: _buildStats(l10n)),
+              SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  // An error message takes up to half of the area below a cached chart.
+                  final minHeight = scaleWithText(
+                    context,
+                    _notifier.state is FieldChartError
+                        ? _minContentHeight * 2
+                        : _minContentHeight,
+                    fontSize: 14,
+                  );
+                  // Rounded down so that a body that fits never becomes scrollable by a rounding error.
+                  final remaining =
+                      (constraints.viewportMainAxisExtent -
+                              constraints.precedingScrollExtent)
+                          .floorToDouble();
+                  return SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: max(remaining, minHeight),
+                      child: _buildBody(context, l10n, chartTitle),
+                    ),
+                  );
+                },
+              ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// Stats bar and truncation warning for the values on screen, empty while there are none.
+  Widget _buildStats(AppLocalizations l10n) {
+    final (values, truncated) = switch (_notifier.state) {
+      FieldChartLoaded(:final values, :final truncated) => (values, truncated),
+      FieldChartError(:final cachedValues) => (cachedValues, false),
+      FieldChartEmpty() || FieldChartLoading() => (const <FieldValue>[], false),
+    };
+    if (values.isEmpty) return const SizedBox.shrink();
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: _StatsBar(
+            count: values.length,
+            stats: computeFieldStats(_seriesFor(values)),
+            chartSettings: _chartSettings,
+          ),
+        ),
+        if (truncated)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(
+              l10n.fieldChartTruncated,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.error,
+                fontSize: 12,
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -342,14 +408,6 @@ class _FieldChartScreenState extends State<FieldChartScreen> {
               if (cachedValues.isEmpty) return Center(child: failure);
               return Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: _StatsBar(
-                      count: cachedValues.length,
-                      stats: computeFieldStats(_seriesFor(cachedValues)),
-                      chartSettings: _chartSettings,
-                    ),
-                  ),
                   Expanded(
                     child: MotionSwitcher(
                       child: _showTable
@@ -381,56 +439,26 @@ class _FieldChartScreenState extends State<FieldChartScreen> {
               );
             },
           ),
-        FieldChartLoaded(:final values, :final invalidAt, :final truncated) =>
-          Column(
-            key: const ValueKey('loaded'),
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: _StatsBar(
-                  count: values.length,
-                  stats: computeFieldStats(_seriesFor(values)),
+        FieldChartLoaded(:final values, :final invalidAt) => MotionSwitcher(
+          key: const ValueKey('loaded'),
+          child: _showTable
+              ? ContentWidth(
+                  key: const ValueKey('table'),
+                  child: FieldTable(
+                    values: values,
+                    settings: widget.settings,
+                    chartSettings: _chartSettings,
+                  ),
+                )
+              : FieldChart(
+                  key: const ValueKey('chart'),
+                  values: values,
+                  invalidAt: invalidAt,
+                  settings: widget.settings,
                   chartSettings: _chartSettings,
+                  title: chartTitle,
                 ),
-              ),
-              if (truncated)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
-                  ),
-                  child: Text(
-                    l10n.fieldChartTruncated,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              Expanded(
-                child: MotionSwitcher(
-                  child: _showTable
-                      ? ContentWidth(
-                          key: const ValueKey('table'),
-                          child: FieldTable(
-                            values: values,
-                            settings: widget.settings,
-                            chartSettings: _chartSettings,
-                          ),
-                        )
-                      : FieldChart(
-                          key: const ValueKey('chart'),
-                          values: values,
-                          invalidAt: invalidAt,
-                          settings: widget.settings,
-                          chartSettings: _chartSettings,
-                          title: chartTitle,
-                        ),
-                ),
-              ),
-            ],
-          ),
+        ),
       },
     );
   }

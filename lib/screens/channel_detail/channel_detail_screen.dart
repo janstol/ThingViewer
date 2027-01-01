@@ -633,11 +633,15 @@ class _FieldRow extends StatelessWidget {
               )
             : null,
         trailing: field.lastValue != null
-            ? ValuePulse(
-                value: formatFieldValue(field.lastValue!, decimals: decimals),
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: dataAccent,
-                  fontWeight: FontWeight.bold,
+            // ListTile caps the trailing height, which cuts off large text.
+            ? FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ValuePulse(
+                  value: formatFieldValue(field.lastValue!, decimals: decimals),
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    color: dataAccent,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               )
             : const ExcludeSemantics(child: Icon(Icons.chevron_right)),

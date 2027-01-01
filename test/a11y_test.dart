@@ -79,6 +79,15 @@ Widget _wrap(Widget child, ThemeMode themeMode) => MaterialApp(
   home: child,
 );
 
+Widget _wrapIos(Widget child, ThemeMode themeMode) => MaterialApp(
+  theme: AppTheme.light.copyWith(platform: TargetPlatform.iOS),
+  darkTheme: AppTheme.dark.copyWith(platform: TargetPlatform.iOS),
+  themeMode: themeMode,
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: child,
+);
+
 Future<SettingsNotifier> _settings() async {
   final prefs = await SharedPreferences.getInstance();
   return SettingsNotifier(SettingsStorage(prefs));
@@ -185,6 +194,14 @@ void _setNarrowSurface(WidgetTester tester) {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+void _setIosLargeText(WidgetTester tester) {
+  tester.view.physicalSize = const Size(375, 667);
+  tester.view.devicePixelRatio = 1;
+  tester.platformDispatcher.textScaleFactorTestValue = 2.76;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 }
 
 void _setWideSurface(WidgetTester tester) {
@@ -609,6 +626,82 @@ void main() {
         await tester.pumpAndSettle();
 
         await _checkA11y(tester);
+      });
+
+      testWidgets('iOS channel form with errors at large text', (tester) async {
+        _setIosLargeText(tester);
+        await tester.pumpWidget(
+          _wrapIos(
+            ChannelAddScreen(
+              api: mockApi,
+              initialChannel: _channel.copyWith(isPublic: false, apiKey: ''),
+            ),
+            themeMode,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final save = find.text('Save');
+        await tester.scrollUntilVisible(
+          save,
+          100,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          save,
+          100,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        await _checkA11y(tester);
+        final handle = tester.ensureSemantics();
+        expect(
+          find.bySemanticsLabel('API key is required for private channels'),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSemantics(find.widgetWithText(FilledButton, 'Save')),
+          isSemantics(label: 'Save', isButton: true, hasTapAction: true),
+        );
+        handle.dispose();
+      });
+
+      testWidgets('iOS filter sheet at large text', (tester) async {
+        _setIosLargeText(tester);
+        await tester.pumpWidget(
+          _wrapIos(
+            FieldChartScreen(
+              channel: _channel,
+              field: _fields.first,
+              api: mockApi,
+              settings: await _settings(),
+              fieldSettingsStorage: await _fieldSettingsStorage(),
+              pinnedFieldsStorage: await _pinnedFieldsStorage(),
+            ),
+            themeMode,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _checkA11y(tester);
+        await tester.tap(find.byTooltip('Custom range'));
+        await tester.pumpAndSettle();
+
+        await _checkA11y(tester);
+        final handle = tester.ensureSemantics();
+        for (final label in [
+          RegExp('^From\n'),
+          RegExp('^To\n'),
+          'Cancel',
+          'Apply',
+        ]) {
+          expect(
+            tester.getSemantics(find.bySemanticsLabel(label)),
+            isSemantics(hasTapAction: true),
+          );
+        }
+        handle.dispose();
       });
 
       testWidgets('field settings', (tester) async {

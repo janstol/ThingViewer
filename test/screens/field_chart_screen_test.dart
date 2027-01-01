@@ -1433,7 +1433,7 @@ void main() {
         // list — scroll down to bring it into the (lazily built) viewport.
         await tester.dragUntilVisible(
           find.text('0'),
-          find.byType(Scrollable),
+          find.byType(ListView),
           const Offset(0, -300),
         );
         expect(find.text('0'), findsOneWidget);
