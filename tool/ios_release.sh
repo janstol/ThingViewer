@@ -2,10 +2,9 @@
 # Archives the iOS app and uploads it to App Store Connect (TestFlight).
 #
 #   mise run release:ios                        # archive + upload
-#   mise run release:ios -- --build-number 1502 # same version, next build
 #   mise run release:ios -- --no-upload         # archive + local IPA only, to check signing
 #
-# The version and the default build number come from pubspec.yaml. App Store Connect accepts each build number once per version, so pass a higher --build-number to upload the same version again. This leaves the Android version code alone.
+# The version and build number come from pubspec.yaml and are shared with Android. Run `mise run bump:build` (which commits the new number) before uploading again, since the stores accept each number only once.
 #
 # A successful upload tags the commit ios-v<version>-<build> (local only). Tags starting with "v" trigger the Android release, so never use those here.
 #
@@ -25,31 +24,23 @@ fail() {
 }
 
 upload=true
-build_number=
-while [[ $# -gt 0 ]]; do
-  case "$1" in
+for arg in "$@"; do
+  case "$arg" in
     --no-upload) upload=false ;;
-    --build-number)
-      [[ $# -gt 1 ]] || fail "--build-number needs a value"
-      build_number="$2"
-      shift
-      ;;
-    *) fail "unknown option: $1" ;;
+    *) fail "unknown option: $arg" ;;
   esac
-  shift
 done
 
 pubspec_version="$(sed -nE 's/^version: ([0-9.]+\+[0-9]+).*/\1/p' pubspec.yaml)"
 [[ -n "$pubspec_version" ]] || fail "could not read the version from pubspec.yaml"
 version="${pubspec_version%+*}"
-build_number="${build_number:-${pubspec_version#*+}}"
-[[ "$build_number" =~ ^[1-9][0-9]*$ ]] || fail "invalid build number: $build_number"
+build_number="${pubspec_version#*+}"
 tag="ios-v$version-$build_number"
 
 auth=()
 if $upload; then
   [[ -z "$(git status --porcelain)" ]] || fail "working tree is not clean, commit or stash first"
-  ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || fail "$tag was already uploaded, pass a higher --build-number"
+  ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || fail "$tag was already uploaded, run: mise run bump:build"
   [[ -n "${ASC_KEY_ID:-}" ]] || fail "ASC_KEY_ID is not set (see the header of tool/ios_release.sh)"
   [[ -n "${ASC_ISSUER_ID:-}" ]] || fail "ASC_ISSUER_ID is not set"
   key_path="${ASC_KEY_PATH:-$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8}"

@@ -152,8 +152,10 @@ flutter build appbundle    # Android App Bundle (Play Store)
 ```bash
 mise run release:ios -- --no-upload         # Archive and export a signed IPA locally
 mise run release:ios                        # Upload the version from pubspec.yaml
-mise run release:ios -- --build-number 1502 # Upload the same version again
+mise run bump:build                         # Raise and commit the build number before uploading again
 ```
+
+The build number in `pubspec.yaml` is one counter for Android and iOS. Raise it by 1 before every store upload, including a new version, and never reset it.
 
 An upload tags the commit `ios-v<version>-<build>` locally. Tags starting with `v` trigger the Android release.
 
