@@ -97,6 +97,29 @@ The shared changes were also checked on an Android 15 emulator with three-button
 
 Still open on a physical iPhone: everything above by hand, VoiceOver focus order and return, validation announcements, row actions, and two-finger pan. Also untested on simulators: saving a private channel and column tooltips by touch.
 
+#### Checking iPad multitasking and window resizing
+
+The channel list switches between one and two panes at 600 logical pixels. In Settings under Multitasking & Gestures pick Windowed Apps, then drag the bottom right corner of the window. Long-press the green window button for Split View. Watch the selected channel, scroll positions, unsaved input and chart zoom while crossing the breakpoint in both directions.
+
+**Simulator verification, 2027-01-01.** Debug builds with Flutter 3.50.0 and Xcode 27.3 on an iPad Pro 11-inch (M5) simulator with iPadOS 27.2, driven with XCUITest touch, pointer and keyboard events against public channels. Window widths ranged from 375 to 834.
+
+| Scenario | Result |
+|---|---|
+| Free resizing, portrait, both landscapes, full screen, Split View next to Settings | Passed with the fixes below |
+| List and detail scroll positions, selection, start channel | Fixed: crossing the breakpoint reset them |
+| Channel settings changed in the split view | Fixed: a resize could bring back the old settings and save them |
+| Back button in a resized window | Fixed: the window controls covered it. The app bar now sits below them, and full screen has no extra gap |
+| Channel form draft, chart title dialog, custom range sheet, date and time pickers | Passed. The title dialog was only resized in widget tests, because the software keyboard covered the resize corner |
+| Chart zoom, table page and table scroll position | Passed |
+| Pointer click and wheel, Tab, Shift-Tab and Space | Passed |
+| Dark mode at accessibility extra large text | Passed in the channel list and detail |
+
+**Automated checks.** `test/screens/resize_test.dart` resizes one mounted app through 599, 600 and 601 in both directions with fixed data. It also covers a short landscape window, large text, mouse and keyboard input, and deleting or editing a channel across a resize. Page Up and Page Down used to fail in the split view when focus was outside both lists, which it covers too. `test/a11y_test.dart` checks the resized split view in both themes. The window control inset is native code and was only checked on the simulator.
+
+The shared layout was also checked on an Android 15 phone emulator with three-button navigation: rotation with the list and with a channel open, back, the channel form, a chart opened from the split view, and split screen next to Settings. All passed after fixing a second add button and misplaced field labels that showed briefly when the window became wide. The predictive back gesture and Android tablets were not tested.
+
+Limits: the simulator could not produce exactly 599, 600 or 601, and synthetic Enter and Esc never reached the app, so both are covered by widget tests only. Trackpad pinch on a chart was not tested. Nothing here was checked on a physical iPad.
+
 ## Tests & analysis
 
 ```bash

@@ -368,6 +368,49 @@ void main() {
         await _checkA11y(tester);
       });
 
+      testWidgets(
+        'iOS channel list - short split view at large text, resized',
+        (tester) async {
+          _setIosLargeText(tester);
+          tester.view.physicalSize = const Size(1000, 375);
+          when(
+            mockApi.readFeed(any, any),
+          ).thenAnswer((_) async => FeedData(fields: _fields, statuses: []));
+          SharedPreferences.setMockInitialValues({
+            'channels': Channel.listToJson([_channel, _otherChannel]),
+            'startChannelId': _channel.id,
+            'startChannelServerUrl': _channel.serverUrl,
+          });
+          final storage = ChannelStorage(await SharedPreferences.getInstance());
+
+          await tester.pumpWidget(
+            _wrapIos(
+              ChannelListScreen(
+                api: mockApi,
+                channelStorage: storage,
+                settings: await _settings(),
+                fieldSettingsStorage: await _fieldSettingsStorage(),
+                pinnedFieldsStorage: await _pinnedFieldsStorage(),
+                channelSnapshotStorage: await _channelSnapshotStorage(),
+                backupService: await _backupService(),
+              ),
+              themeMode,
+            ),
+          );
+          for (final size in const [
+            Size(1000, 375),
+            Size(600, 800),
+            Size(599, 800),
+            Size(600, 800),
+          ]) {
+            tester.view.physicalSize = size;
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull, reason: '$size');
+            await _checkA11y(tester);
+          }
+        },
+      );
+
       testWidgets('channel list - pins present', (tester) async {
         _setNarrowSurface(tester);
         when(mockApi.readChannel(any)).thenAnswer((_) async => _channel);

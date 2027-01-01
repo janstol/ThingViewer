@@ -26,6 +26,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Field values, pinned fields and channel form errors are no longer cut off at large text sizes.
 - On Android 14 and later, chart axis labels no longer wrap at large text sizes.
 - Screen readers now read each chart range name once.
+- Resizing the window or rotating the device no longer resets the channel list, the open channel or their scroll positions. A channel opened in a narrow window stays selected when the window gets wide enough for the split view.
+- Channel settings changed in the split view are no longer reverted after the window is resized.
+- On iPad, the window controls no longer cover the back button in a resized window.
+- Page Up and Page Down on a hardware keyboard no longer fail in the split view.
 
 ## [0.15.1] - 2026-11-21
 

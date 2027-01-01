@@ -29,6 +29,7 @@ import 'pinned_notifier.dart';
 import 'pinned_section.dart';
 
 const _kTabletBreakpoint = 600.0;
+const _kListPaneWidth = 320.0;
 
 // ReorderableListView, unlike ListView, does not auto-pad itself with
 // MediaQuery.padding, and Scaffold floats the FAB over the list's trailing
@@ -64,6 +65,16 @@ class _ChannelListScreenState extends State<ChannelListScreen> {
   late final PinnedNotifier _pinnedNotifier;
   Channel? _selectedChannel;
   Channel? _pendingStartChannel;
+  bool _isWide = false;
+
+  /// The selection the split view last showed. Its detail stays mounted while the window is too narrow for the pane, so resizing keeps its state.
+  Channel? _paneChannel;
+
+  /// Whether a detail opened from the narrow layout is on top. The pane waits for it to close, so the two never hold separate copies of one channel.
+  bool _detailPushed = false;
+
+  /// Separate from the route's controller, which the list uses. Scroll keys throw when one controller drives two lists.
+  final _paneScrollController = ScrollController();
   DateTime _now = DateTime.now();
   Timer? _ageTicker;
   bool _issueBannerDismissed = false;
@@ -72,6 +83,10 @@ class _ChannelListScreenState extends State<ChannelListScreen> {
     ChannelListLoaded(:final channels) => channels,
     _ => const <Channel>[],
   };
+
+  /// The saved version of [_selectedChannel], which can have newer settings than the copy taken when it was selected.
+  Channel? get _currentSelection =>
+      _channels.where((c) => c == _selectedChannel).firstOrNull;
 
   /// Whether some store other than (or in addition to) a fully-corrupted
   /// channel list has unreadable data. `ChannelListCorrupted` already gets
@@ -233,6 +248,7 @@ class _ChannelListScreenState extends State<ChannelListScreen> {
     widget.channelSnapshotStorage.removeListener(_syncAgeTicker);
     _pinnedNotifier.dispose();
     _notifier.dispose();
+    _paneScrollController.dispose();
     super.dispose();
   }
 
@@ -257,82 +273,87 @@ class _ChannelListScreenState extends State<ChannelListScreen> {
                 });
               }
             }
-            return isWide
-                ? _WideLayout(
-                    notifier: _notifier,
-                    api: widget.api,
-                    settings: widget.settings,
-                    channelStorage: widget.channelStorage,
-                    fieldSettingsStorage: widget.fieldSettingsStorage,
-                    pinnedFieldsStorage: widget.pinnedFieldsStorage,
-                    channelSnapshotStorage: widget.channelSnapshotStorage,
-                    backupService: widget.backupService,
-                    onImported: _onImported,
-                    selectedChannel: _selectedChannel,
-                    onChannelSelected: (c) =>
-                        setState(() => _selectedChannel = c),
-                    onChannelRemoved: _removeChannel,
-                    onChannelEdited: _onChannelEdited,
-                    onAddChannel: _openAddChannel,
-                    onPinnedChanged: _refreshPinned,
-                    pinnedEntries: _pinnedNotifier.entries,
-                    now: _now,
-                    onEditPinned: _openPinnedEdit,
-                    onTapPinned: _openPinnedField,
-                    onPinnedRefresh: _pinnedNotifier.refresh,
-                    issueBannerVisible: _issueBannerVisible,
-                    onDismissIssueBanner: _dismissIssueBanner,
-                    onOpenRecovery: _openRecovery,
-                    l10n: l10n,
-                  )
-                : _NarrowLayout(
-                    notifier: _notifier,
-                    api: widget.api,
-                    settings: widget.settings,
-                    channelStorage: widget.channelStorage,
-                    fieldSettingsStorage: widget.fieldSettingsStorage,
-                    pinnedFieldsStorage: widget.pinnedFieldsStorage,
-                    channelSnapshotStorage: widget.channelSnapshotStorage,
-                    backupService: widget.backupService,
-                    onImported: _onImported,
-                    onOpenChannel: _openChannel,
-                    onDeleteChannel: _removeChannel,
-                    onAddChannel: _openAddChannel,
-                    pinnedEntries: _pinnedNotifier.entries,
-                    now: _now,
-                    onEditPinned: _openPinnedEdit,
-                    onTapPinned: _openPinnedField,
-                    onPinnedRefresh: _pinnedNotifier.refresh,
-                    issueBannerVisible: _issueBannerVisible,
-                    onDismissIssueBanner: _dismissIssueBanner,
-                    onOpenRecovery: _openRecovery,
-                    l10n: l10n,
-                  );
+            _isWide = isWide;
+            if (isWide) _paneChannel = _selectedChannel;
+            final selected = _currentSelection;
+            final showsPane =
+                selected != null && selected == _paneChannel && !_detailPushed;
+            return _ListDetailLayout(
+              isWide: isWide,
+              notifier: _notifier,
+              api: widget.api,
+              settings: widget.settings,
+              channelStorage: widget.channelStorage,
+              fieldSettingsStorage: widget.fieldSettingsStorage,
+              pinnedFieldsStorage: widget.pinnedFieldsStorage,
+              channelSnapshotStorage: widget.channelSnapshotStorage,
+              backupService: widget.backupService,
+              onImported: _onImported,
+              selectedChannel: isWide ? selected : null,
+              detail: showsPane
+                  ? PrimaryScrollController(
+                      controller: _paneScrollController,
+                      child: _buildDetail(selected, inPane: true),
+                    )
+                  : null,
+              onTapChannel: _onTapChannel,
+              onDeleteChannel: _removeChannel,
+              onAddChannel: _openAddChannel,
+              pinnedEntries: _pinnedNotifier.entries,
+              now: _now,
+              onEditPinned: _openPinnedEdit,
+              onTapPinned: _openPinnedField,
+              onPinnedRefresh: _pinnedNotifier.refresh,
+              issueBannerVisible: _issueBannerVisible,
+              onDismissIssueBanner: _dismissIssueBanner,
+              onOpenRecovery: _openRecovery,
+              l10n: l10n,
+            );
           },
         );
       },
     );
   }
 
+  Widget _buildDetail(Channel channel, {bool inPane = false}) =>
+      ChannelDetailScreen(
+        key: ValueKey(channel),
+        channel: channel,
+        api: widget.api,
+        settings: widget.settings,
+        fieldSettingsStorage: widget.fieldSettingsStorage,
+        pinnedFieldsStorage: widget.pinnedFieldsStorage,
+        channelSnapshotStorage: widget.channelSnapshotStorage,
+        existingChannels: _channels,
+        onChannelUpdated: _notifier.updateChannel,
+        onChannelEdited: _onChannelEdited,
+        onPinnedChanged: _refreshPinned,
+        inPane: inPane,
+      );
+
+  void _onTapChannel(Channel channel) {
+    if (_isWide) {
+      setState(() => _selectedChannel = channel);
+    } else {
+      _openChannel(channel);
+    }
+  }
+
   void _openChannel(Channel channel) {
-    final existing = _channels;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ChannelDetailScreen(
-          channel: channel,
-          api: widget.api,
-          settings: widget.settings,
-          fieldSettingsStorage: widget.fieldSettingsStorage,
-          pinnedFieldsStorage: widget.pinnedFieldsStorage,
-          channelSnapshotStorage: widget.channelSnapshotStorage,
-          existingChannels: existing,
-          onChannelUpdated: _notifier.updateChannel,
-          onChannelEdited: _onChannelEdited,
-          onPinnedChanged: _refreshPinned,
-        ),
-      ),
-    ).then((_) => _refreshPinned());
+    if (!_isWide) {
+      setState(() {
+        _selectedChannel = channel;
+        _detailPushed = true;
+      });
+    }
+    final detail = _buildDetail(channel);
+    Navigator.push(context, MaterialPageRoute(builder: (_) => detail)).then((
+      _,
+    ) {
+      if (!mounted) return;
+      setState(() => _detailPushed = false);
+      _refreshPinned();
+    });
   }
 
   Future<void> _onChannelEdited(Channel original, Channel updated) async {
@@ -403,9 +424,11 @@ class _ChannelListScreenState extends State<ChannelListScreen> {
   }
 }
 
-// ── Narrow (phone) layout ────────────────────────────────────────────────────
+// ── Layout ───────────────────────────────────────────────────────────────────
 
-class _NarrowLayout extends StatelessWidget {
+/// The channel list, filling a narrow window or sharing a wide one with the detail pane. Both widths use one widget tree, so resizing across the breakpoint keeps scroll offsets and the state of the detail.
+class _ListDetailLayout extends StatelessWidget {
+  final bool isWide;
   final ChannelListNotifier notifier;
   final ThingSpeakApi api;
   final SettingsNotifier settings;
@@ -415,7 +438,11 @@ class _NarrowLayout extends StatelessWidget {
   final ChannelSnapshotStorage channelSnapshotStorage;
   final BackupService backupService;
   final VoidCallback onImported;
-  final ValueChanged<Channel> onOpenChannel;
+  final Channel? selectedChannel;
+
+  /// Kept mounted but hidden while the window is narrow.
+  final Widget? detail;
+  final ValueChanged<Channel> onTapChannel;
   final ValueChanged<Channel> onDeleteChannel;
   final VoidCallback onAddChannel;
   final List<PinnedEntry> pinnedEntries;
@@ -428,7 +455,8 @@ class _NarrowLayout extends StatelessWidget {
   final VoidCallback onOpenRecovery;
   final AppLocalizations l10n;
 
-  const _NarrowLayout({
+  const _ListDetailLayout({
+    required this.isWide,
     required this.notifier,
     required this.api,
     required this.settings,
@@ -438,7 +466,9 @@ class _NarrowLayout extends StatelessWidget {
     required this.channelSnapshotStorage,
     required this.backupService,
     required this.onImported,
-    required this.onOpenChannel,
+    required this.selectedChannel,
+    required this.detail,
+    required this.onTapChannel,
     required this.onDeleteChannel,
     required this.onAddChannel,
     required this.pinnedEntries,
@@ -454,6 +484,7 @@ class _NarrowLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final detail = this.detail;
     return Scaffold(
       appBar: AppBar(
         title: const Text('ThingViewer'),
@@ -471,185 +502,94 @@ class _NarrowLayout extends StatelessWidget {
           ),
         ],
       ),
-      body: _ChannelListBody(
-        notifier: notifier,
-        l10n: l10n,
-        channelStorage: channelStorage,
-        channelSnapshotStorage: channelSnapshotStorage,
-        backupService: backupService,
-        settings: settings,
-        onImported: onImported,
-        issueBannerVisible: issueBannerVisible,
-        onDismissIssueBanner: onDismissIssueBanner,
-        onOpenRecovery: onOpenRecovery,
-        onTap: onOpenChannel,
-        onDelete: onDeleteChannel,
-        pinnedEntries: pinnedEntries,
-        now: now,
-        onEditPinned: onEditPinned,
-        onTapPinned: onTapPinned,
-        onPinnedRefresh: onPinnedRefresh,
-        fabClearance: true,
+      body: Stack(
+        children: [
+          Positioned(
+            key: const ValueKey('list'),
+            left: 0,
+            top: 0,
+            bottom: 0,
+            right: isWide ? null : 0,
+            width: isWide ? _kListPaneWidth : null,
+            child: _ChannelListBody(
+              notifier: notifier,
+              l10n: l10n,
+              channelStorage: channelStorage,
+              channelSnapshotStorage: channelSnapshotStorage,
+              backupService: backupService,
+              settings: settings,
+              onImported: onImported,
+              issueBannerVisible: issueBannerVisible,
+              onDismissIssueBanner: onDismissIssueBanner,
+              onOpenRecovery: onOpenRecovery,
+              selectedChannel: selectedChannel,
+              onTap: onTapChannel,
+              onDelete: onDeleteChannel,
+              pinnedEntries: pinnedEntries,
+              now: now,
+              onEditPinned: onEditPinned,
+              onTapPinned: onTapPinned,
+              onPinnedRefresh: onPinnedRefresh,
+              fabClearance: true,
+            ),
+          ),
+          if (isWide)
+            const Positioned(
+              left: _kListPaneWidth,
+              top: 0,
+              bottom: 0,
+              child: VerticalDivider(width: 1),
+            ),
+          Positioned(
+            key: const ValueKey('detail'),
+            left: isWide ? _kListPaneWidth + 1 : 0,
+            top: 0,
+            bottom: 0,
+            right: isWide ? 0 : null,
+            width: isWide ? null : _kListPaneWidth,
+            child: Visibility(
+              visible: isWide,
+              maintainState: true,
+              // A hidden Hero would otherwise fly to the same field in a detail opened from the list.
+              child: HeroMode(
+                enabled: isWide,
+                child:
+                    detail ??
+                    Center(
+                      child: Text(
+                        l10n.channelListSelectHint,
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
+                    ),
+              ),
+            ),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton(
         tooltip: l10n.addChannelTooltip,
         onPressed: onAddChannel,
         child: const Icon(Icons.add),
       ),
+      floatingActionButtonLocation: isWide
+          ? const _ListPaneFabLocation()
+          : FloatingActionButtonLocation.endFloat,
+      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
     );
   }
 }
 
-// ── Wide (tablet) layout ─────────────────────────────────────────────────────
-
-class _WideLayout extends StatelessWidget {
-  final ChannelListNotifier notifier;
-  final ThingSpeakApi api;
-  final SettingsNotifier settings;
-  final ChannelStorage channelStorage;
-  final FieldSettingsStorage fieldSettingsStorage;
-  final PinnedFieldsStorage pinnedFieldsStorage;
-  final ChannelSnapshotStorage channelSnapshotStorage;
-  final BackupService backupService;
-  final VoidCallback onImported;
-  final Channel? selectedChannel;
-  final ValueChanged<Channel> onChannelSelected;
-  final ValueChanged<Channel> onChannelRemoved;
-  final Future<void> Function(Channel original, Channel updated)
-  onChannelEdited;
-  final VoidCallback onAddChannel;
-  final VoidCallback onPinnedChanged;
-  final List<PinnedEntry> pinnedEntries;
-  final DateTime now;
-  final VoidCallback onEditPinned;
-  final ValueChanged<PinnedEntry> onTapPinned;
-  final Future<void> Function() onPinnedRefresh;
-  final bool issueBannerVisible;
-  final VoidCallback onDismissIssueBanner;
-  final VoidCallback onOpenRecovery;
-  final AppLocalizations l10n;
-
-  const _WideLayout({
-    required this.notifier,
-    required this.api,
-    required this.settings,
-    required this.channelStorage,
-    required this.fieldSettingsStorage,
-    required this.pinnedFieldsStorage,
-    required this.channelSnapshotStorage,
-    required this.backupService,
-    required this.onImported,
-    required this.selectedChannel,
-    required this.onChannelSelected,
-    required this.onChannelRemoved,
-    required this.onChannelEdited,
-    required this.onAddChannel,
-    required this.onPinnedChanged,
-    required this.pinnedEntries,
-    required this.now,
-    required this.onEditPinned,
-    required this.onTapPinned,
-    required this.onPinnedRefresh,
-    required this.issueBannerVisible,
-    required this.onDismissIssueBanner,
-    required this.onOpenRecovery,
-    required this.l10n,
-  });
+/// Floats the add button over the list pane, where it does not cover the detail.
+class _ListPaneFabLocation extends FloatingActionButtonLocation {
+  const _ListPaneFabLocation();
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('ThingViewer'),
-        actions: [
-          _SettingsButton(
-            api: api,
-            settings: settings,
-            notifier: notifier,
-            channelStorage: channelStorage,
-            fieldSettingsStorage: fieldSettingsStorage,
-            pinnedFieldsStorage: pinnedFieldsStorage,
-            channelSnapshotStorage: channelSnapshotStorage,
-            backupService: backupService,
-            onImported: onImported,
-          ),
-        ],
-      ),
-      body: Row(
-        children: [
-          // Left panel: channel list. The add button lives in this panel rather than in the Scaffold, which would float it over the detail panel's content.
-          SizedBox(
-            width: 320,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: _ChannelListBody(
-                    notifier: notifier,
-                    l10n: l10n,
-                    channelStorage: channelStorage,
-                    channelSnapshotStorage: channelSnapshotStorage,
-                    backupService: backupService,
-                    settings: settings,
-                    onImported: onImported,
-                    issueBannerVisible: issueBannerVisible,
-                    onDismissIssueBanner: onDismissIssueBanner,
-                    onOpenRecovery: onOpenRecovery,
-                    selectedChannel: selectedChannel,
-                    onTap: onChannelSelected,
-                    onDelete: onChannelRemoved,
-                    pinnedEntries: pinnedEntries,
-                    now: now,
-                    onEditPinned: onEditPinned,
-                    onTapPinned: onTapPinned,
-                    onPinnedRefresh: onPinnedRefresh,
-                    fabClearance: true,
-                  ),
-                ),
-                Positioned(
-                  right: kFloatingActionButtonMargin,
-                  bottom:
-                      kFloatingActionButtonMargin +
-                      MediaQuery.paddingOf(context).bottom,
-                  child: FloatingActionButton(
-                    tooltip: l10n.addChannelTooltip,
-                    onPressed: onAddChannel,
-                    child: const Icon(Icons.add),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const VerticalDivider(width: 1),
-          // Right panel: detail or placeholder
-          Expanded(
-            child: selectedChannel != null
-                ? ChannelDetailScreen(
-                    key: ValueKey(selectedChannel),
-                    channel: selectedChannel!,
-                    api: api,
-                    settings: settings,
-                    fieldSettingsStorage: fieldSettingsStorage,
-                    pinnedFieldsStorage: pinnedFieldsStorage,
-                    channelSnapshotStorage: channelSnapshotStorage,
-                    existingChannels: switch (notifier.state) {
-                      ChannelListLoaded(:final channels) => channels,
-                      _ => const <Channel>[],
-                    },
-                    onChannelUpdated: notifier.updateChannel,
-                    onChannelEdited: onChannelEdited,
-                    onPinnedChanged: onPinnedChanged,
-                  )
-                : Center(
-                    child: Text(
-                      l10n.channelListSelectHint,
-                      style: Theme.of(context).textTheme.bodyLarge,
-                    ),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
+  Offset getOffset(ScaffoldPrelayoutGeometry geometry) => Offset(
+    _kListPaneWidth -
+        kFloatingActionButtonMargin -
+        geometry.floatingActionButtonSize.width,
+    FloatingActionButtonLocation.endFloat.getOffset(geometry).dy,
+  );
 }
 
 // ── Shared widgets ────────────────────────────────────────────────────────────

@@ -203,6 +203,9 @@ class ChannelDetailScreen extends StatefulWidget {
   onChannelEdited;
   final VoidCallback? onPinnedChanged;
 
+  /// Set for the split view pane. It gets Hero tags of its own, so that labels do not fly into it from a full-screen detail closing on top.
+  final bool inPane;
+
   const ChannelDetailScreen({
     super.key,
     required this.channel,
@@ -215,6 +218,7 @@ class ChannelDetailScreen extends StatefulWidget {
     this.onChannelUpdated,
     this.onChannelEdited,
     this.onPinnedChanged,
+    this.inPane = false,
   });
 
   @override
@@ -408,6 +412,7 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen> {
                           fieldSettingsStorage: widget.fieldSettingsStorage,
                           pinnedFieldsStorage: widget.pinnedFieldsStorage,
                           onPinnedChanged: _handlePinnedChanged,
+                          inPane: widget.inPane,
                           now: _now,
                         ),
                       ),
@@ -497,6 +502,7 @@ class _FieldList extends StatelessWidget {
   final FieldSettingsStorage fieldSettingsStorage;
   final PinnedFieldsStorage pinnedFieldsStorage;
   final VoidCallback? onPinnedChanged;
+  final bool inPane;
   final DateTime now;
 
   const _FieldList({
@@ -508,6 +514,7 @@ class _FieldList extends StatelessWidget {
     required this.fieldSettingsStorage,
     required this.pinnedFieldsStorage,
     this.onPinnedChanged,
+    required this.inPane,
     required this.now,
   });
 
@@ -525,6 +532,7 @@ class _FieldList extends StatelessWidget {
         fieldSettingsStorage: fieldSettingsStorage,
         pinnedFieldsStorage: pinnedFieldsStorage,
         onPinnedChanged: onPinnedChanged,
+        inPane: inPane,
         now: now,
       ),
     ],
@@ -582,6 +590,7 @@ class _FieldRow extends StatelessWidget {
   final FieldSettingsStorage fieldSettingsStorage;
   final PinnedFieldsStorage pinnedFieldsStorage;
   final VoidCallback? onPinnedChanged;
+  final bool inPane;
   final DateTime now;
 
   const _FieldRow({
@@ -593,6 +602,7 @@ class _FieldRow extends StatelessWidget {
     required this.fieldSettingsStorage,
     required this.pinnedFieldsStorage,
     this.onPinnedChanged,
+    required this.inPane,
     required this.now,
   });
 
@@ -609,7 +619,8 @@ class _FieldRow extends StatelessWidget {
         ? formatTimestamp(l10n, settings, lastUpdated, now)
         : null;
 
-    final heroTag = fieldLabelHeroTag(channel.serverUrl, channel.id, field.id);
+    final tag = fieldLabelHeroTag(channel.serverUrl, channel.id, field.id);
+    final heroTag = inPane ? '$tag|pane' : tag;
 
     return MergeSemantics(
       child: ListTile(

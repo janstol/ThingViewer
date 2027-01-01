@@ -30,6 +30,22 @@ import UIKit
   }
 }
 
+/// Moves the app bar below the iPadOS window controls, which float over the top left corner of a resized window and would cover the back button. Flutter only sees the plain safe area.
+class WindowedViewController: FlutterViewController {
+  override func viewDidLayoutSubviews() {
+    clearWindowControls()
+    super.viewDidLayoutSubviews()
+  }
+
+  private func clearWindowControls() {
+    guard #available(iOS 26.0, *), traitCollection.userInterfaceIdiom == .pad, let window = view.window else { return }
+    // Measured on the window, because the view's own insets already include the extra one.
+    let adapted = window.edgeInsets(for: .safeArea(cornerAdaptation: .vertical)).top
+    let extra = max(0, adapted - window.safeAreaInsets.top)
+    if additionalSafeAreaInsets.top != extra { additionalSafeAreaInsets.top = extra }
+  }
+}
+
 struct CredentialStore {
   enum Failure: String, Error {
     case locked, unavailable, failed
