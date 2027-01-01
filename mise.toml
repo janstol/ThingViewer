@@ -13,3 +13,7 @@ run = "bash tool/ios_device.sh debug"
 [tasks."icons:ios-dev"]
 description = "Regenerate the iOS development icon with the DEV ribbon"
 run = "bash tool/ios_dev_icon.sh"
+
+[tasks."release:ios"]
+description = "Archive the iOS app and upload it to TestFlight (--no-upload to only archive, --build-number N to override pubspec.yaml); needs ASC_KEY_ID/ASC_ISSUER_ID, see tool/ios_release.sh"
+run = "bash tool/ios_release.sh"

@@ -145,6 +145,18 @@ flutter build apk          # Android APK
 flutter build appbundle    # Android App Bundle (Play Store)
 ```
 
+### iOS
+
+`mise run release:ios` archives the app and uploads it to App Store Connect for TestFlight. It needs a clean working tree and an App Store Connect API key with the Admin role. Put the key file in `~/.appstoreconnect/private_keys` and set `ASC_KEY_ID` and `ASC_ISSUER_ID` in `mise.local.toml`, which git ignores.
+
+```bash
+mise run release:ios -- --no-upload         # Archive and export a signed IPA locally
+mise run release:ios                        # Upload the version from pubspec.yaml
+mise run release:ios -- --build-number 1502 # Upload the same version again
+```
+
+An upload tags the commit `ios-v<version>-<build>` locally. Tags starting with `v` trigger the Android release.
+
 ## Updating app icons
 
 Edit `res/images/thingviewer_icon.png` (and `thingviewer_icon_foreground.png` for the adaptive foreground layer), then regenerate:
