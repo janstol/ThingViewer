@@ -33,3 +33,7 @@ git add pubspec.yaml
 git commit -q -m "Bumped build number to $next"
 echo "Build number is now $next (committed)."
 '''
+
+[tasks."screenshots:ios"]
+description = "Capture the App Store screenshots on an iPhone and an iPad simulator with made-up data"
+run = "bash tool/ios_screenshots/capture.sh"
